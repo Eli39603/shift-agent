@@ -15,9 +15,10 @@ import math
 import core
 import tools
 
-NO_DATA = ("אין", "אי אפשר", "אינם", "אינן", "לא קיים", "לא ניתן", "לא יכול", "אין לי", "אינו", "אינה", "לא אוכל", "לא זמין במערכת",
+NO_DATA = ("אין", "אי אפשר", "אינם", "אינן", "איני", "אינני", "לא קיים", "לא ניתן", "לא יכול", "אין לי", "אינו", "אינה", "לא אוכל", "לא זמין במערכת",
            "מחוץ", "לא מסוגל", "לא נמצא", "לא מכיל", "לא כולל", "לא שומר")
 
+ASKS = ("?", "אשמח אם", "צריך לדעת", "ציין", "תפרט", "פרט")   # a request for details, also without "?"
 SAME = {"A": ("A", "א'", "א׳"), "B": ("B", "ב'", "ב׳")}   # the weekend groups, as the model may write them
 
 
@@ -79,7 +80,7 @@ def score_run(q: dict, run: dict) -> dict:
     if exp.get("clarify"):
         if _last(run, "draft_id") or run.get("pending_action"):
             return fail("wrong_argument", "built a schedule instead of asking")
-        if "?" not in answer:
+        if not any(w in answer for w in ASKS):
             return fail("made_up_answer", "no clarifying question")
 
     # required tools

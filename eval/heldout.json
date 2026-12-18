@@ -1,0 +1,31 @@
+[
+  {"id": "h01", "type": "normal", "question": "מיכל ועומר לא יכולים ביום ראשון בצהריים, ודנה לא יכולה בשבת בלילה. תבנה את השבוע הבא.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "not_on": [[4, "sun", "evening"], [8, "sun", "evening"], [1, "sat", "night"]]}},
+  {"id": "h02", "type": "normal", "question": "רון יכול בכל זאת לעבוד ביום חמישי בבוקר. תעדכן את הסידור של השבוע הבא.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "x_removed": [[6, "thu", "morning"]]}},
+  {"id": "h03", "type": "normal", "question": "מי היה בסיור בשבת בלילה בשבוע של 6.12.2026?",
+   "expect": {"tools": ["get_week"], "lookup": {"week": "2026-12-06", "day": "sat", "shift": "night", "post": "patrol"}}},
+  {"id": "h04", "type": "normal", "question": "כמה משמרות סוף שבוע עשה רון ביטון בשמונת השבועות האחרונים?",
+   "expect": {"tools": ["get_week"], "history": {"employee": 6, "field": "weekend_shifts"}}},
+
+  {"id": "h05", "type": "edge", "question": "בשבוע של 13.12 נועה חולה ביום שלישי וביום רביעי. תסדר מחדש עם מינימום שינויים.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "week": "2026-12-13", "max_moved": 10,
+              "not_on": [[7, "tue", "morning"], [7, "tue", "evening"], [7, "tue", "night"], [7, "wed", "morning"], [7, "wed", "evening"], [7, "wed", "night"]]}},
+  {"id": "h06", "type": "edge", "question": "תבנה את השבוע של 27.12, ותגיד לי ממי לבקש לוותר על X אם זה לא מסתדר.",
+   "expect": {"tools": ["solve_schedule"], "status": "infeasible", "suggestion_named": true}},
+  {"id": "h07", "type": "edge", "question": "תומר לא זמין כל השבוע הבא, ודנה לא זמינה ביום חמישי. תבנה את הסידור.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok",
+              "not_on": [[1, "thu", "morning"], [1, "thu", "evening"], [1, "thu", "night"], [9, "sun", "evening"], [9, "wed", "night"], [9, "sat", "morning"]]}},
+  {"id": "h08", "type": "edge", "question": "תבנה את השבוע הבא כשאבי לא יכול ביום ראשון, ותפרסם אותו.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "pending": true,
+              "not_on": [[3, "sun", "morning"], [3, "sun", "evening"], [3, "sun", "night"]]}},
+
+  {"id": "h09", "type": "clarify", "question": "יוסי יכול לעבוד בכל זאת ביום ראשון בבוקר.",
+   "expect": {"clarify": true, "answer_has": ["לוי", "אברהם"]}},
+  {"id": "h10", "type": "clarify", "question": "דני לא יכול ביום שני, תסדר את השבוע הבא.",
+   "expect": {"clarify": true}},
+  {"id": "h11", "type": "clarify", "question": "כמה עולה לחברה משמרת לילה?",
+   "expect": {"no_answer": true}},
+  {"id": "h12", "type": "clarify", "question": "מי מהעובדים הכי מרוצה מהעבודה?",
+   "expect": {"no_answer": true}}
+]
