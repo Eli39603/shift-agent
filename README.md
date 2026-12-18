@@ -1,48 +1,136 @@
-# ShiftPlanner: סוכן לשיבוץ משמרות
+# ShiftPlanner: an AI agent for weekly shift scheduling
 
-סוכן AI שעוזר למנהל המשמרות בחברת אבטחה לבנות את סידור העבודה השבועי ולתקן אותו כשמשהו משתנה.
-המנהל כותב בשפה חופשית ("דנה לא יכולה ביום שלישי", "עומר חולה מחר"), והסוכן מפעיל פותר
-אופטימיזציה (OR-Tools), בודק שהסידור עומד בכל הכללים, ומראה מה השתנה.
+[![tests](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml)
 
-רעיון 5 מנספח א' של המטלה (שיבוץ משמרות), מותאם למקום עבודה אמיתי: חברת אבטחה ששומרת על יישוב,
-עם חמ"ל וסיור, 3 משמרות ביום וסבב של סופי שבוע. הנתונים סינתטיים: המבנה אמיתי, האנשים בדויים.
+The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
+Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
+request into tool calls. An **OR-Tools CP-SAT solver** builds the schedule, every rule is checked
+in code, and the manager sees what changed. Nothing is published until the manager confirms.
 
-## התקנה והרצה
+The workplace is real: a security company guarding a town, with a control room and a patrol,
+three shifts a day and alternating weekends. The people and their constraints are synthetic.
+
+![The weekly schedule after a request in the chat](docs/screenshot.jpg)
+
+## Why this is hard by hand
+
+- 2 posts × 3 shifts × 7 days = **42 cells** a week. 9 employees: 8 full-timers in two weekend
+  groups, plus a student.
+- A full-timer works 8 shifts in their weekend week and 2 in the other: 4·8 + 4·2 + 2 = 42.
+  **Supply equals demand exactly**, so there is no slack.
+- The rules interact:
+  - 8 hours of rest, so no back-to-back shifts, including Saturday night followed by Sunday morning;
+  - up to 5 "X" marks per person per week;
+  - weekend crews.
+- One sick call can force a chain of swaps. Some weeks cannot be staffed at all, and then the
+  manager has to know whom to ask to give up an X.
+
+## What it does
+
+| Request | What happens |
+|---|---|
+| "Build next week" | The solver builds a schedule that keeps every hard rule and meets the soft goals (shift targets, weekend group, nights spread out). |
+| "Avi can't on Thursday" | The week is re-planned from the published schedule, or from the current draft, with as few moves as possible. The changed shifts are highlighted. |
+| "Put Dana instead of Yossi on Sunday morning" | The manual swap is checked against every rule. A valid swap becomes a new draft. |
+| A week that cannot be staffed | The agent says which shift cannot be covered and whom to ask to give up an X. It lists everyone whose X, given up, would really fix the week (each one checked by solving). |
+| "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant. A code guard stops the model from picking one itself. |
+| "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if the week was not changed by someone else in the meantime. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    M[Shift manager] -->|Hebrew request| UI[Streamlit app<br/>app.py]
+    UI --> A[Agent loop<br/>agent.py]
+    A <-->|tool calls| LLM[(LLM<br/>Gemini · OpenRouter)]
+    A --> T[4 tools<br/>tools.py]
+    T --> S[CP-SAT solver<br/>solver.py]
+    T --> C[Rules: validate<br/>core.py]
+    S --> C
+    T --> D[(CSV data<br/>data/)]
+    UI -->|confirm ✅| P[publish_schedule]
+    P --> D
+```
+
+Design decisions:
+
+- **The model never builds a schedule.** It translates the request into arguments. The solver
+  builds the schedule and `core.validate` checks it. Every schedule shown has passed validation.
+- **One source of truth for the rules.** `core.validate` is used by the solver's tests, the tools,
+  the UI and the evaluation, so they cannot disagree.
+- **Four tools, and one of them writes.** `get_week`, `solve_schedule` and `validate_schedule` only
+  read or compute. `publish_schedule` writes, and the agent loop never runs it: it returns it as a
+  pending action for the UI to confirm.
+- **Guards in code where a prompt was not enough.** The evaluation found cases that a prompt rule
+  did not fix (see [eval/README.md](eval/README.md)):
+  - a full name the manager never wrote, used for a shared first name, returns the candidates
+    instead of running the tool;
+  - an identical repeated tool call gets a "do not repeat" note.
+- **Deterministic solver.** One worker and a fixed seed. Infeasible weeks are explained by solving
+  a relaxed model in which each X can be given up at a cost.
+- **Free tiers only.** An OpenAI-compatible client works with Gemini and OpenRouter. On a 429 the
+  app falls back to the next model in the list. The evaluation never falls back.
+
+## Results
+
+Each question runs in a new conversation at temperature 0. Correctness is decided in code, against
+the data and the drafts the tools built ([eval/README.md](eval/README.md)).
+
+| Model | Development set (R = 32) | Held-out set (R = 12, run once) | Model calls per question |
+|---|---|---|---|
+| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
+| gemini-3.5-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
+
+On this task the two models cannot be told apart: both intervals overlap almost entirely. The
+choice between them is cost and availability, and 3.1-flash-lite is the default. A full run of the
+development set takes about 61 calls against a free quota of 500 a day.
+
+Both models started at 31/32 on the development set. Four documented iterations (v1→v4) fixed the
+agent's failures and some scorer bugs. The held-out set was written after the last fix and run
+once, so it is the unbiased estimate.
+
+![Accuracy with Wilson intervals](eval/wilson.png)
+
+## Run it
 
 ```bash
-python -m venv .venv
-.venv\Scripts\activate          # Windows
+python -m venv .venv && .venv\Scripts\activate      # Windows; on Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
-copy .env.example .env          # ולמלא מפתח
-python data/generate.py         # יוצר את הנתונים מחדש (seed קבוע)
+copy .env.example .env                               # then add a free GOOGLE_API_KEY
 streamlit run app.py
 ```
 
-## משתני סביבה (בקובץ `.env`, לא נכנס ל-git)
-
-| משתנה | למה |
-|---|---|
-| `GOOGLE_API_KEY` | מפתח חינמי מ-Google AI Studio: מודלי Gemini, ברירת המחדל |
-| `OPENROUTER_API_KEY` | מפתח חינמי מ-OpenRouter: שאר המודלים בבחירה, וגיבוי |
-| `BASE_URL` | הכתובת של OpenRouter (יש ערך ברירת מחדל) |
-| `MODEL` | אופציונלי: מודל ברירת מחדל |
-
-## טסטים והערכה
+Tests (no API key needed) and the evaluation:
 
 ```bash
-pytest -q                                              # בלי מפתח, בלי רשת
-python eval/run_eval.py --model gemini-3.1-flash-lite  # 32 שאלות, אפשר להמשיך מאיפה שנעצר
-python eval/report.py                                  # c/R, רווח וילסון, כשלים, גרף
+pytest -q
+python eval/run_eval.py --model gemini-3.1-flash-lite            # development set, resumable
+python eval/run_eval.py --model gemini-3.1-flash-lite --set heldout
+python eval/report.py                                            # results.md + wilson.png
 ```
 
-## מבנה
+`python data/generate.py` recreates the synthetic data (seed 42).
 
-| קובץ | מה יש בו |
+## Repository
+
+| Path | Contents |
 |---|---|
-| `core.py` | הימים, המשמרות, היעדים והכללים (`validate`). המקום היחיד שבו מוגדרים הכללים |
-| `solver.py` | מודל CP-SAT, משקלי פונקציית המטרה, ואבחון כשאין פתרון |
-| `tools.py` | ארבעת הכלים של הסוכן |
-| `agent.py` | לולאת הסוכן, הפרומפט, הגדרות הכלים, מעבר למודל אחר בשגיאת 429 |
-| `app.py` | הממשק ב-Streamlit |
-| `SPEC.md` | הדרישות והכללים המלאים |
-| `CLAUDE.md` | קובץ ההנחיות לכלי ה-AI |
+| `core.py` | Domain constants, data access, `validate()`: every rule |
+| `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
+| `tools.py` | The four agent tools and the draft store |
+| `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
+| `app.py` | Streamlit UI (Hebrew, right to left) |
+| `data/` | Synthetic employees, X marks and 8 published weeks |
+| `tests/` | 79 tests: rules and solver, tools, agent loop with a fake model, scorer |
+| `eval/` | Question sets, scorer, runner, report and every run's raw results |
+| `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
+
+## Limitations
+
+- Drafts live in process memory, and on Streamlit Community Cloud the CSV files are reset when the
+  app restarts. A real deployment needs a database.
+- The rules are those of one workplace. Holidays and personal preferences are out of scope.
+- Fairness over time (nights and weekends over the last 8 weeks) is shown, but the solver does not
+  yet balance it. That is the next step.
+
+Course project: LLMs and AI agents, Ariel University, 2026–27.
