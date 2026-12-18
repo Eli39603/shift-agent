@@ -27,7 +27,10 @@ core.py            # days, shifts, posts, targets, data files, validate()
 solver.py          # CP-SAT model, objective weights, diagnose() for infeasible weeks
 tools.py           # the 4 agent tools + in-memory drafts
 agent.py           # agent loop (max 6 model calls), system prompt, tool schemas, fallback
-app.py             # Streamlit UI: weekly grid, chat, availability, fairness
+app.py             # login, then one of the two apps
+ui/manager.py      # manager app: weekly schedule (by post / by employee), chat, X sheets, fairness
+ui/employee.py     # employee app (phone): mark and send X's, see the published schedule
+ui/style.py        # shared CSS and renderers (board_html, page_header, tiles)
 data/generate.py   # synthetic data, seed 42
 tests/             # pytest: rules + solver, tools, agent loop (fake model), scorer
 eval/              # questions.json (32, dev), heldout.json (12), scoring.py, run_eval.py, report.py, results/

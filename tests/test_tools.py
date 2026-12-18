@@ -201,3 +201,11 @@ def test_draft_store_is_bounded(monkeypatch):
     monkeypatch.setattr(tools, "MAX_DRAFTS", 3)
     ids = [tools.solve_schedule()["draft_id"] for _ in range(5)]
     assert len(tools._DRAFTS) == 3 and tools.draft(ids[0]) is None and tools.draft(ids[-1])
+
+
+def test_publish_refuses_when_employees_changed_x_meanwhile():
+    """An employee sends X's from the app after the draft was built: publishing would overwrite
+    them, so it is refused and the manager rebuilds."""
+    d = tools.solve_schedule()
+    core.save_x_marks(core.parse_week("next"), 8, {("sat", "night")})
+    assert "X" in tools.publish_schedule(d["draft_id"])["error"]

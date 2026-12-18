@@ -36,13 +36,21 @@ three shifts a day and alternating weekends. The people and their constraints ar
 | "Put Dana instead of Yossi on Sunday morning" | The manual swap is checked against every rule. A valid swap becomes a new draft. |
 | A week that cannot be staffed | The agent says which shift cannot be covered and whom to ask to give up an X. It lists everyone whose X, given up, would really fix the week (each one checked by solving). |
 | "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant. A code guard stops the model from picking one itself. |
-| "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if the week was not changed by someone else in the meantime. |
+| "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if neither the week nor anyone's X's changed in the meantime. |
+
+**Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
+phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
+with your own shifts highlighted. The X's go straight to the manager's availability page, which
+shows who has sent their sheet and who hasn't. Once a week is published, X's can only be changed
+through the manager.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    M[Shift manager] -->|Hebrew request| UI[Streamlit app<br/>app.py]
+    E[Employee · phone] -->|X sheet| EU[Employee app<br/>ui/employee.py]
+    EU --> D
+    M[Shift manager] -->|Hebrew request| UI[Manager app<br/>ui/manager.py]
     UI --> A[Agent loop<br/>agent.py]
     A <-->|tool calls| LLM[(LLM<br/>Gemini · OpenRouter)]
     A --> T[4 tools<br/>tools.py]
@@ -102,6 +110,10 @@ copy .env.example .env                               # then add a free GOOGLE_AP
 streamlit run app.py
 ```
 
+Demo login codes (synthetic): manager `0000` (or `MANAGER_PIN` in the environment); employees
+`1111` (Dana), `1222` (Yossi Levi) and so on up to `1999` (Tomer). They are a demo switch between
+the two apps, not real authentication.
+
 Tests (no API key needed) and the evaluation:
 
 ```bash
@@ -121,16 +133,18 @@ python eval/report.py                                            # results.md + 
 | `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
 | `tools.py` | The four agent tools and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
-| `app.py` | Streamlit UI (Hebrew, right to left) |
-| `data/` | Synthetic employees, X marks and 8 published weeks |
-| `tests/` | 79 tests: rules and solver, tools, agent loop with a fake model, scorer |
+| `app.py` | Login, then the manager app or the employee app |
+| `ui/` | `manager.py` (schedule, chat, X sheets, fairness), `employee.py` (phone: X sheet, my shifts), `style.py` (shared look) |
+| `data/` | Synthetic employees, X marks, 8 published weeks, demo login codes, who sent their X sheet |
+| `tests/` | 84 tests: rules and solver, tools, agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 
 ## Limitations
 
-- Drafts live in process memory, and on Streamlit Community Cloud the CSV files are reset when the
-  app restarts. A real deployment needs a database.
+- Drafts live in process memory, and on Streamlit Community Cloud the CSV files (including X's
+  that employees send) are reset when the app restarts. A real deployment needs a database and
+  real logins; the 4-digit codes are a demo switch.
 - The rules are those of one workplace. Holidays and personal preferences are out of scope.
 - Fairness over time (nights and weekends over the last 8 weeks) is shown, but the solver does not
   yet balance it. That is the next step.

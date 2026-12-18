@@ -123,7 +123,7 @@ def find_employee(ref) -> tuple[dict | None, dict | None]:
                                  for e in staff if e["name"] in close]}
 
 
-# ---------- availability and published schedules ----------
+# ---------- availability, published schedules, the employee app ----------
 
 def unavailable(week: dt.date) -> set[tuple[int, str, str]]:
     """The X's for a week: (employee_id, day, shift)."""
@@ -143,6 +143,51 @@ def published(week: dt.date) -> dict[tuple[str, str, str], int]:
         if week <= d < week + dt.timedelta(days=7):
             out[(DAYS[(d.weekday() + 1) % 7], r["shift"], r["post"])] = int(r["employee_id"])
     return out
+
+
+def check_pin(employee_id: int, pin: str) -> bool:
+    """Demo login for the employee app (data/accounts.csv). Not real authentication."""
+    return any(int(r["employee_id"]) == employee_id and r["pin"] == str(pin).strip()
+               for r in read_csv("accounts.csv"))
+
+
+def submissions(week: dt.date) -> dict[int, str]:
+    """Who sent their X sheet for this week: employee_id -> when (ISO time)."""
+    return {int(r["employee_id"]): r["submitted_at"] for r in read_csv("submissions.csv")
+            if r["week"] == week.isoformat()}
+
+
+def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
+                 now: dt.datetime | None = None) -> dict:
+    """An employee sends their X sheet: `marks` = {(day, shift)} replaces their X's for the week.
+    Refused once the week is published (from then on, changes go through the manager)."""
+    if employee_id not in employee_by_id():
+        return {"error": f"אין עובד עם מספר {employee_id}"}
+    bad = [m for m in marks if m not in SLOT_INDEX]
+    if bad:
+        return {"error": f"משמרת לא תקינה: {bad[0]}"}
+    if len(marks) > MAX_X_PER_WEEK:
+        return {"error": f"אפשר לסמן עד {MAX_X_PER_WEEK} X'ים בשבוע (סומנו {len(marks)})"}
+    if published(week):
+        return {"error": "הסידור של השבוע הזה כבר פורסם. לשינוי יש לפנות למנהל המשמרות."}
+    # The file is grouped by week, then employee: put the new rows where this employee's rows of
+    # the week stand, so a save changes only that employee's lines.
+    end = week + dt.timedelta(days=7)
+    rows = read_csv("availability.csv")
+    in_week = lambda r: week <= dt.date.fromisoformat(r["date"]) < end  # noqa: E731
+    at = next((i for i, r in enumerate(rows) if in_week(r) and int(r["employee_id"]) >= employee_id),
+              max((i + 1 for i, r in enumerate(rows) if in_week(r)), default=len(rows)))
+    new = [{"employee_id": employee_id, "date": day_date(week, d).isoformat(), "shift": s}
+           for d, s in sorted(marks, key=SLOT_INDEX.get)]
+    mine = lambda r: in_week(r) and int(r["employee_id"]) == employee_id  # noqa: E731
+    out = [r for r in rows[:at] if not mine(r)] + new + [r for r in rows[at:] if not mine(r)]
+    write_csv("availability.csv", out, ["employee_id", "date", "shift"])
+    stamp = (now or dt.datetime.now()).isoformat(timespec="minutes")
+    subs = [r for r in read_csv("submissions.csv")
+            if not (int(r["employee_id"]) == employee_id and r["week"] == week.isoformat())]
+    subs.append({"employee_id": employee_id, "week": week.isoformat(), "submitted_at": stamp})
+    write_csv("submissions.csv", subs, ["employee_id", "week", "submitted_at"])
+    return {"saved": True, "x_count": len(marks), "submitted_at": stamp}
 
 
 def worked_last_night_before(week: dt.date) -> set[int]:

@@ -7,11 +7,14 @@ shifts, weekend groups that alternate); the people and their X's are invented.
 - availability.csv  the X's: (employee_id, date, shift) = cannot work that shift
 - schedules.csv     the published schedules of the 8 weeks before the planning week
 - meta.json         the week being planned ("next week")
+- accounts.csv      demo login codes for the employee app (synthetic, printed in the README)
+- submissions.csv   who sent their X sheet for a week, and when
 
 Cases put in on purpose:
 - two employees named Yossi (the agent must ask which one);
 - the planning week (20.12.2026) can be staffed, but only tightly;
-- the week of 27.12.2026 cannot: on New Year's Eve (Thursday night) only one person is free.
+- the week of 27.12.2026 cannot: on New Year's Eve (Thursday night) only one person is free;
+- Omer has not sent his X sheet for the planning week yet (the manager's dashboard shows it).
 """
 
 import datetime as dt
@@ -68,6 +71,21 @@ def x_rows(week: dt.date, marks: dict[int, list]) -> list[dict]:
             for e, slots in marks.items() for d, s in sorted(slots, key=core.SLOT_INDEX.get)]
 
 
+def write_accounts() -> None:
+    """Demo codes 1111, 1222, ... 1999: anyone can try the employee app. Not real security."""
+    core.write_csv("accounts.csv", [{"employee_id": e, "pin": f"1{e}{e}{e}"} for e, *_ in EMPLOYEES],
+                   ["employee_id", "pin"])
+
+
+def write_submissions() -> None:
+    at = lambda w: (w - dt.timedelta(days=3)).isoformat() + "T20:00"  # noqa: E731  (Thursday before)
+    nxt = PLANNING_WEEK + dt.timedelta(weeks=1)
+    rows = [{"employee_id": e, "week": PLANNING_WEEK.isoformat(), "submitted_at": at(PLANNING_WEEK)}
+            for e, *_ in EMPLOYEES if e != 8]
+    rows += [{"employee_id": e, "week": nxt.isoformat(), "submitted_at": at(nxt)} for e, *_ in EMPLOYEES]
+    core.write_csv("submissions.csv", rows, ["employee_id", "week", "submitted_at"])
+
+
 def main() -> None:
     rng = random.Random(SEED)
     core.write_csv("employees.csv",
@@ -99,6 +117,8 @@ def main() -> None:
     availability += x_rows(PLANNING_WEEK, PLANNING_X)
     availability += x_rows(PLANNING_WEEK + dt.timedelta(weeks=1), NEW_YEAR_X)
     core.write_csv("availability.csv", availability, ["employee_id", "date", "shift"])
+    write_accounts()
+    write_submissions()
     print(f"employees: {len(EMPLOYEES)}, X's: {len(availability)}, published shifts: {len(schedules)}")
 
 

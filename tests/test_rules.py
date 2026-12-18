@@ -167,3 +167,34 @@ def test_diagnose_finds_the_bottleneck_and_one_release():
     d = solver.diagnose(NEW_YEAR, core.unavailable(NEW_YEAR))
     assert [(b["day"], b["shift"], b["missing"]) for b in d["bottlenecks"]] == [("thu", "night", 1)]
     assert len(d["release"]) == 1 and d["release"][0][1:] == ("thu", "night")
+
+
+# ---------- the employee app ----------
+
+def test_employee_sends_x_sheet():
+    week = core.parse_week("next")
+    r = core.save_x_marks(week, 8, {("tue", "night"), ("sat", "morning")}, now=dt.datetime(2026, 12, 18, 9))
+    assert r["saved"] and r["x_count"] == 2
+    assert {(d, s) for e, d, s in core.unavailable(week) if e == 8} == {("tue", "night"), ("sat", "morning")}
+    assert core.submissions(week)[8] == "2026-12-18T09:00"
+
+
+def test_x_sheet_replaces_only_that_employee():
+    week = core.parse_week("next")
+    others = {k for k in core.unavailable(week) if k[0] != 1}
+    core.save_x_marks(week, 1, set())
+    assert core.unavailable(week) == others
+
+
+def test_x_sheet_limits():
+    week = core.parse_week("next")
+    six = set(core.SLOTS[:6])
+    assert "error" in core.save_x_marks(week, 1, six)
+    assert "error" in core.save_x_marks(week, 99, set())
+    assert "error" in core.save_x_marks(week, 1, {("sun", "noon")})
+    published_week = core.parse_week("2026-12-13")
+    assert "error" in core.save_x_marks(published_week, 1, set())
+
+
+def test_demo_login():
+    assert core.check_pin(3, "1333") and not core.check_pin(3, "1222") and not core.check_pin(42, "1111")

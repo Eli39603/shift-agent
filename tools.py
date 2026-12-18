@@ -106,7 +106,7 @@ def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict
     while len(_DRAFTS) >= MAX_DRAFTS:
         _DRAFTS.pop(next(iter(_DRAFTS)))
     _DRAFTS[draft_id] = {"week": week, "assign": dict(assign), "x_set": set(x_set), "notes": list(notes),
-                         "published_before": base}
+                         "published_before": base, "x_file_before": core.unavailable(week)}
     return draft_id
 
 
@@ -286,6 +286,8 @@ def publish_schedule(draft_id: str, note: str = "") -> dict:
     w, assign = d["week"], d["assign"]
     if core.published(w) != (d["published_before"] or {}):
         return {"error": "הסידור של השבוע הזה השתנה מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש."}
+    if core.unavailable(w) != d["x_file_before"]:   # an employee sent new X's from the app meanwhile
+        return {"error": "עובדים עדכנו X'ים מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש כדי לא לדרוס אותם."}
     check = core.validate(w, assign, d["x_set"])
     if not check["valid"]:
         return {"error": "הטיוטה לא עוברת בדיקה ולא נשמרה", "violations": check["violations"]}
