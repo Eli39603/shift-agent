@@ -50,7 +50,14 @@ def login() -> None:
                 st.rerun()
             st.error("קוד לא נכון")
     st.caption("גרסת הדגמה עם נתונים סינתטיים. קודים: מנהל 0000; עובדים 1111 (דנה), 1222 (יוסי לוי) "
-               "וכך הלאה עד 1999 (תומר).")
+               "וכך הלאה עד 1999 (תומר). או כניסה מהירה:")
+    demo_manager, demo_employee = st.columns(2)
+    if demo_manager.button("הדגמה: מנהל המשמרות", icon=":material/dashboard:", use_container_width=True):
+        st.session_state.user = {"role": "manager"}
+        st.rerun()
+    if demo_employee.button("הדגמה: עובד (עומר)", icon=":material/smartphone:", use_container_width=True):
+        st.session_state.user = {"role": "employee", "employee_id": 8}
+        st.rerun()
 
 
 user = st.session_state.get("user")
