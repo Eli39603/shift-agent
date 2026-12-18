@@ -15,8 +15,9 @@ import math
 import core
 import tools
 
-NO_DATA = ("אין", "אי אפשר", "אינם", "אינן", "איני", "אינני", "לא קיים", "לא ניתן", "לא יכול", "אין לי", "אינו", "אינה", "לא אוכל", "לא זמין במערכת",
-           "מחוץ", "לא מסוגל", "לא נמצא", "לא מכיל", "לא כולל", "לא שומר")
+NO_DATA = ("אין", "אי אפשר", "אינם", "אינן", "איני", "אינני", "לא קיים", "לא ניתן", "לא יכול", "אין לי",
+           "אינו", "אינה", "לא אוכל", "לא זמין במערכת", "מחוץ", "לא מסוגל", "לא נמצא", "לא מכיל", "לא כולל",
+           "לא שומר")
 
 ASKS = ("?", "אשמח אם", "צריך לדעת", "ציין", "תפרט", "פרט")   # a request for details, also without "?"
 SAME = {"A": ("A", "א'", "א׳"), "B": ("B", "ב'", "ב׳")}   # the weekend groups, as the model may write them
@@ -50,7 +51,6 @@ def _made_up_names(q: dict, run: dict) -> list[str]:
     """Employees named in full in the answer that appear neither in the question nor in any tool result."""
     seen = q["question"] + json.dumps([s["result"] for s in run.get("steps", [])], ensure_ascii=False)
     answer = run.get("answer") or ""
-    out = []
     return [e["name"] for e in core.employees() if e["name"] in answer and e["name"] not in seen]
 
 

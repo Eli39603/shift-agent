@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-import core    # noqa: E402
+import core  # noqa: E402
 import solver  # noqa: E402
 
 SEED = 42
@@ -56,7 +56,7 @@ NEW_YEAR_X[7] = [("sun", "morning"), ("mon", "morning")]
 
 def random_x(rng: random.Random, week: dt.date) -> dict[int, list]:
     out = {}
-    for e, _name, employment, group in EMPLOYEES:
+    for e, _name, _employment, group in EMPLOYEES:
         on_duty = group == core.weekend_group(week)
         k = rng.randint(0, 3 if on_duty else 5)
         out[e] = rng.sample(core.SLOTS, k)

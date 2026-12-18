@@ -117,7 +117,8 @@ def test_follow_up_gets_the_latest_draft():
 
 
 def test_execute_pending_publishes():
-    r = agent.run_agent(ask(), client=FakeClient([reply(calls=[tool_call("solve_schedule", {})]), reply("x")]), model="m")
+    fake = FakeClient([reply(calls=[tool_call("solve_schedule", {})]), reply("x")])
+    r = agent.run_agent(ask(), client=fake, model="m")
     out = agent.execute_pending({"tool": "publish_schedule", "args": {"draft_id": r["steps"][0]["result"]["draft_id"]}})
     assert out["published"] is True
 

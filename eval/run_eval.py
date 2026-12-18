@@ -3,8 +3,8 @@
     python eval/run_eval.py --model gemini-3.1-flash-lite [--set heldout] [--limit 10]
 
 Every question runs in a NEW conversation and is scored at once (the drafts it built live
-in memory). Results are appended to eval/results/<model>.jsonl (heldout: eval/results/heldout/). A 429 or a provider error
-is retried; if it persists the run stops cleanly and the next run resumes from there.
+in memory). Results are appended to eval/results/<model>.jsonl (heldout: eval/results/heldout/).
+A 429 or a provider error is retried; if it persists the run stops cleanly and the next run resumes from there.
 """
 
 import argparse
@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "eval"))
 
-import agent    # noqa: E402  (loads .env)
 import scoring  # noqa: E402
+
+import agent  # noqa: E402  (loads .env)
 
 SETS = {"dev": (ROOT / "eval" / "questions.json", ROOT / "eval" / "results"),
         "heldout": (ROOT / "eval" / "heldout.json", ROOT / "eval" / "results" / "heldout")}
@@ -55,8 +56,8 @@ def main() -> None:
 
     client = agent.make_client(args.model)   # no fallback: every run uses the model under test
     for q in todo:
-        ask = lambda: agent.run_agent([{"role": "user", "content": q["question"]}],  # noqa: E731
-                                      client=client, model=args.model, today=TODAY)
+        ask = lambda q=q: agent.run_agent([{"role": "user", "content": q["question"]}],
+                                          client=client, model=args.model, today=TODAY)
         run = ask()
         for _ in range(RETRIES):
             if run["error"] not in ("rate_limit", "provider"):
