@@ -1,0 +1,228 @@
+"""The domain in one place: days, shifts, posts, the data files and the schedule rules.
+
+A week runs Sunday to Saturday: 7 days x 3 shifts = 21 slots, and each slot has two posts
+(control room and patrol), so a week has 42 cells to staff. The solver (solver.py), the agent
+tools (tools.py), the UI and the tests all use the rules from here, so they cannot disagree.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import difflib
+import json
+from pathlib import Path
+
+DATA_DIR = Path(__file__).resolve().parent / "data"
+
+DAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+DAY_HE = {"sun": "ראשון", "mon": "שני", "tue": "שלישי", "wed": "רביעי", "thu": "חמישי",
+          "fri": "שישי", "sat": "שבת"}
+SHIFTS = ("morning", "evening", "night")
+SHIFT_HE = {"morning": "בוקר", "evening": "צהריים", "night": "לילה"}
+SHIFT_HOURS = {"morning": "06:00-14:00", "evening": "14:00-22:00", "night": "22:00-06:00"}
+POSTS = ("control", "patrol")
+POST_HE = {"control": 'חמ"ל', "patrol": "סיור"}
+
+SLOTS = [(d, s) for d in DAYS for s in SHIFTS]          # time order: slot i+1 starts when slot i ends
+SLOT_INDEX = {slot: i for i, slot in enumerate(SLOTS)}
+CELLS = [(d, s, p) for d, s in SLOTS for p in POSTS]     # the 42 cells of a week
+WEEKEND_DAYS = ("fri", "sat")
+
+# Shifts per week. A full-timer works 8 in the week their weekend group is on duty
+# (5 Sunday-Thursday + 3 on Friday-Saturday) and 2 in the other week: 5 on average.
+TARGETS = {"full": {"on": 8, "off": 2}, "student": {"on": 2, "off": 2}}
+MAX_EXTRA = 2          # hard cap: target + 2 shifts (a 6th or 7th shift happens, more does not)
+MAX_X_PER_WEEK = 5     # each employee may mark up to 5 shifts as unavailable (the X sheet)
+ANCHOR_SUNDAY = dt.date(2026, 10, 25)   # weekend group A is on duty in this week
+
+
+# ---------- data files ----------
+
+def read_csv(name: str) -> list[dict]:
+    path = DATA_DIR / name
+    if not path.exists():
+        return []
+    with open(path, encoding="utf-8", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def write_csv(name: str, rows: list[dict], fields: list[str]) -> None:
+    with open(DATA_DIR / name, "w", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields)
+        w.writeheader()
+        w.writerows(rows)
+
+
+def meta() -> dict:
+    path = DATA_DIR / "meta.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def employees() -> list[dict]:
+    return [{"employee_id": int(r["employee_id"]), "name": r["name"], "employment": r["employment"],
+             "weekend_group": r["weekend_group"] or None} for r in read_csv("employees.csv")]
+
+
+def employee_by_id() -> dict[int, dict]:
+    return {e["employee_id"]: e for e in employees()}
+
+
+# ---------- weeks ----------
+
+def parse_week(value) -> dt.date:
+    """'next' (the week being planned), or any date: the Sunday of its week."""
+    if value in (None, "", "next"):
+        value = meta().get("planning_week")
+        if not value:
+            raise ValueError("no planning week in data/meta.json")
+    day = value if isinstance(value, dt.date) else dt.date.fromisoformat(str(value))
+    return day - dt.timedelta(days=(day.weekday() + 1) % 7)
+
+
+def day_date(week: dt.date, day: str) -> dt.date:
+    return week + dt.timedelta(days=DAYS.index(day))
+
+
+def weekend_group(week: dt.date) -> str:
+    """The group whose Friday-Saturday it is: A and B alternate every week."""
+    return "A" if ((week - ANCHOR_SUNDAY).days // 7) % 2 == 0 else "B"
+
+
+def target(emp: dict, week: dt.date) -> int:
+    on = emp["weekend_group"] == weekend_group(week)
+    return TARGETS[emp["employment"]]["on" if on else "off"]
+
+
+def is_weekend(day: str) -> bool:
+    return day in WEEKEND_DAYS
+
+
+# ---------- employees by name ----------
+
+def find_employee(ref) -> tuple[dict | None, dict | None]:
+    """Resolve an id or a name (full or first name). Returns (employee, None) or (None, error).
+    An ambiguous or unknown name returns `candidates`, so the agent asks instead of guessing."""
+    staff = employees()
+    if isinstance(ref, int) or str(ref).strip().isdigit():
+        e = next((e for e in staff if e["employee_id"] == int(ref)), None)
+        return (e, None) if e else (None, {"error": f"אין עובד עם מספר {ref}"})
+    name = " ".join(str(ref).split())
+    exact = [e for e in staff if e["name"] == name]
+    if exact:
+        return exact[0], None
+    first = [e for e in staff if e["name"].split()[0] == name or name in e["name"].split()]
+    if len(first) == 1:
+        return first[0], None
+    if len(first) > 1:
+        return None, {"error": f"יש כמה עובדים בשם {name}", "clarify": True,
+                      "candidates": [{"employee_id": e["employee_id"], "name": e["name"]} for e in first]}
+    close = difflib.get_close_matches(name, [e["name"] for e in staff], n=3, cutoff=0.6)
+    return None, {"error": f"לא נמצא עובד בשם {name}", "clarify": bool(close),
+                  "candidates": [{"employee_id": e["employee_id"], "name": e["name"]}
+                                 for e in staff if e["name"] in close]}
+
+
+# ---------- availability and published schedules ----------
+
+def unavailable(week: dt.date) -> set[tuple[int, str, str]]:
+    """The X's for a week: (employee_id, day, shift)."""
+    out = set()
+    for r in read_csv("availability.csv"):
+        d = dt.date.fromisoformat(r["date"])
+        if week <= d < week + dt.timedelta(days=7):
+            out.add((int(r["employee_id"]), DAYS[(d.weekday() + 1) % 7], r["shift"]))
+    return out
+
+
+def published(week: dt.date) -> dict[tuple[str, str, str], int]:
+    """The approved schedule of a week: (day, shift, post) -> employee_id. Empty if none."""
+    out = {}
+    for r in read_csv("schedules.csv"):
+        d = dt.date.fromisoformat(r["date"])
+        if week <= d < week + dt.timedelta(days=7):
+            out[(DAYS[(d.weekday() + 1) % 7], r["shift"], r["post"])] = int(r["employee_id"])
+    return out
+
+
+def worked_last_night_before(week: dt.date) -> set[int]:
+    """Who worked Saturday night of the previous week: they cannot start Sunday morning."""
+    prev = published(week - dt.timedelta(days=7))
+    return {e for (d, s, _p), e in prev.items() if d == "sat" and s == "night"}
+
+
+# ---------- the rules ----------
+
+def counts(assign: dict) -> dict[int, int]:
+    out: dict[int, int] = {}
+    for e in assign.values():
+        out[e] = out.get(e, 0) + 1
+    return out
+
+
+def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
+    """Check a schedule against the hard rules; report the soft ones as warnings.
+
+    Hard (violations): every cell staffed once by a known employee, one post per shift,
+    no two consecutive shifts (8 hours rest, including Saturday night -> Sunday morning
+    across weeks), nobody on a shift they marked X, at most target + 2 shifts.
+    Soft (warnings): shifts above or below the weekly target, weekend work outside the
+    group on duty.
+    """
+    staff = employee_by_id()
+    x_marks = unavailable(week) if x_marks is None else x_marks
+    violations, warnings = [], []
+
+    def where(d, s, p=None):
+        return f"{DAY_HE[d]} {SHIFT_HE[s]}" + (f" ({POST_HE[p]})" if p else "")
+
+    for d, s, p in CELLS:
+        e = assign.get((d, s, p))
+        if e is None:
+            violations.append({"rule": "uncovered", "day": d, "shift": s, "post": p,
+                               "text": f"{where(d, s, p)}: אין עובד"})
+        elif e not in staff:
+            violations.append({"rule": "unknown_employee", "day": d, "shift": s, "post": p,
+                               "text": f"{where(d, s, p)}: עובד {e} לא קיים"})
+
+    by_emp: dict[int, list[tuple[str, str]]] = {}
+    for (d, s, _p), e in assign.items():
+        by_emp.setdefault(e, []).append((d, s))
+    late = worked_last_night_before(week)
+    for e, slots in by_emp.items():
+        name = staff.get(e, {}).get("name", str(e))
+        seen = set()
+        for d, s in slots:
+            if (d, s) in seen:
+                violations.append({"rule": "two_posts", "employee_id": e, "day": d, "shift": s,
+                                   "text": f"{name} משובץ פעמיים ב{where(d, s)}"})
+            seen.add((d, s))
+            if (e, d, s) in x_marks:
+                violations.append({"rule": "unavailable", "employee_id": e, "day": d, "shift": s,
+                                   "text": f"{name} סימן X על {where(d, s)}"})
+        idx = sorted({SLOT_INDEX[sl] for sl in seen})
+        for a, b in zip(idx, idx[1:]):
+            if b == a + 1:
+                d, s = SLOTS[b]
+                violations.append({"rule": "rest", "employee_id": e, "day": d, "shift": s,
+                                   "text": f"{name}: {where(*SLOTS[a])} ואחריה {where(d, s)}, בלי 8 שעות מנוחה"})
+        if e in late and 0 in idx:
+            violations.append({"rule": "rest", "employee_id": e, "day": "sun", "shift": "morning",
+                               "text": f"{name}: לילה במוצאי השבת הקודמת ואחריו ראשון בבוקר"})
+
+    n = counts(assign)
+    group = weekend_group(week)
+    for e, emp in staff.items():
+        t, got = target(emp, week), n.get(e, 0)
+        if got > t + MAX_EXTRA:
+            violations.append({"rule": "too_many", "employee_id": e,
+                               "text": f"{emp['name']}: {got} משמרות, יותר מ-{t + MAX_EXTRA}"})
+        elif got != t:
+            warnings.append({"rule": "over_target" if got > t else "under_target", "employee_id": e,
+                             "shifts": got, "target": t,
+                             "text": f"{emp['name']}: {got} משמרות במקום {t}"})
+        weekend = sum(1 for (d, _s, _p), x in assign.items() if x == e and is_weekend(d))
+        if weekend and emp["weekend_group"] != group:
+            warnings.append({"rule": "weekend_off_group", "employee_id": e, "shifts": weekend,
+                             "text": f"{emp['name']} עובד בסוף שבוע שאינו בתורו ({weekend} משמרות)"})
+    return {"valid": not violations, "violations": violations, "warnings": warnings}
