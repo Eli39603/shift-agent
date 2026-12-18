@@ -65,6 +65,8 @@ build or change a schedule yourself.
   call validate_schedule with the swap. If it breaks a rule, explain which, and offer to let
   the solver find a valid replacement (solve_schedule with the person unavailable).
 - Questions about who works when, X's, targets or past nights: call get_week.
+- Pass employee names to the tools exactly as the manager wrote them. Never complete a first
+  name into a full name yourself, even after reading the staff list: two employees may share it.
 - If a tool returns `candidates` (an ambiguous or unknown name), do not guess: list them and
   ask which one the manager meant.
 - If solve_schedule returns "infeasible": say which shift cannot be covered and why (from
@@ -167,8 +169,33 @@ def make_client(model: str | None = None) -> openai.OpenAI | None:
     return openai.OpenAI(api_key=key, base_url=provider["base_url"], max_retries=0)
 
 
-def _call_tool(name: str, raw_args: str) -> tuple[dict, dict]:
-    """Run a read tool. Returns (args, result); any problem becomes {"error": ...}."""
+def _names_in(args: dict) -> list[str]:
+    """The employee names the manager is expected to give. Not employee_out: that is whoever the
+    schedule has on the shift, which the model rightly reads from the draft (evaluation run v3)."""
+    items = [args, *(args.get("unavailable") or []), *(args.get("available") or []), *(args.get("swaps") or [])]
+    return [str(i[k]) for i in items if isinstance(i, dict)
+            for k in ("employee", "employee_in") if i.get(k) and not str(i[k]).isdigit()]
+
+
+def _guessed_name(args: dict, said: str) -> dict | None:
+    """A full name the manager never wrote, for a first name two employees share, is the model's
+    guess (seen in evaluation: "יוסי" became "יוסי לוי"). Ask instead of running the tool."""
+    staff = core.employees()
+    for name in _names_in(args):
+        e, _ = core.find_employee(name)
+        if e is None or e["name"] in said or e["name"].split()[-1] in said:
+            continue
+        first = e["name"].split()[0]
+        same = [s for s in staff if s["name"].split()[0] == first]
+        if len(same) > 1:
+            return {"error": f"המנהל כתב רק {first}, ויש כמה עובדים בשם הזה", "clarify": True,
+                    "candidates": [{"employee_id": s["employee_id"], "name": s["name"]} for s in same]}
+    return None
+
+
+def _call_tool(name: str, raw_args: str, said: str = "") -> tuple[dict, dict]:
+    """Run a read tool. Returns (args, result); any problem becomes {"error": ...}.
+    `said` is the manager's own text in this conversation, to catch guessed names."""
     try:
         args = json.loads(raw_args or "{}")
         if not isinstance(args, dict):
@@ -178,6 +205,8 @@ def _call_tool(name: str, raw_args: str) -> tuple[dict, dict]:
     func = READ_TOOLS.get(name)
     if func is None:
         return args, {"error": f"unknown tool '{name}'"}
+    if name != "get_week" and (guess := _guessed_name(args, said)):
+        return args, guess
     try:
         return args, func(**args)
     except TypeError as e:
@@ -232,6 +261,7 @@ def run_agent(history: list[dict], client=None, model: str | None = None, max_st
 def _run_once(history: list[dict], client, model: str, max_steps: int, prompt: str) -> dict:
     """The agent loop on one model."""
     messages = [{"role": "system", "content": prompt}, *history]
+    said = " ".join(m["content"] for m in history if m["role"] == "user")
     steps = []
     for calls_made in range(1, max_steps + 1):
         try:
@@ -264,7 +294,11 @@ def _run_once(history: list[dict], client, model: str, max_steps: int, prompt: s
                     args = {}
                 text = msg.content or "הסידור מוכן לפרסום. יש ללחוץ \"אשר\" כדי לפרסם אותו."
                 return _result(text, steps, None, {"tool": c.function.name, "args": args}, calls_made)
-            args, result = _call_tool(c.function.name, c.function.arguments)
+            args, result = _call_tool(c.function.name, c.function.arguments, said)
+            if any(s["tool"] == c.function.name and s["args"] == args for s in steps):
+                # seen in evaluation: the model repeated a failing call until max_steps
+                result = {**result, "note": "You already made this exact call and got this result. "
+                                            "Do not repeat it: answer the manager now."}
             steps.append({"tool": c.function.name, "args": args, "result": result})
             messages.append({"role": "tool", "tool_call_id": c.id,
                              "content": json.dumps(result, ensure_ascii=False)})
