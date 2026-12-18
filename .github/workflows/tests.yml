@@ -1,11 +1,11 @@
-# Lint and tests on every pull request and on every push to main.
+# Lint and tests on every pull request, and on every push to main and to the working branch (eliran).
 # The tests use a fake model, so no API key is needed.
 name: tests
 
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, eliran]
 
 jobs:
   pytest:

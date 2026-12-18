@@ -2,6 +2,8 @@
 
 [![tests](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml)
 
+**Live demo:** https://shiftplanner-agent.streamlit.app (free tier: the first load after a quiet period can take a minute)
+
 The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
 Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
 request into tool calls. An **OR-Tools CP-SAT solver** builds the schedule, every rule is checked

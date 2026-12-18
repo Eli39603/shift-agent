@@ -42,7 +42,9 @@ docs/              # screenshot for the README (landing page goes here too)
 - Don't change or delete existing tests to make code pass.
 - Don't tune the agent on `eval/heldout.json`: it measures, it is not for fixing. Fixes are found
   with the development set and logged in `eval/README.md`.
-- Don't commit `.env` or any API key. Don't commit directly to `main`: branch + PR.
+- Don't commit `.env` or any API key. Don't commit directly to `main`.
+- Day-to-day work goes to the `eliran` branch (CI runs on every push). At the end of each
+  stage, one PR `eliran` -> `main`, reviewed by the team. Teammates' own work: their own branch + PR.
 
 ## Testing
 - `ruff check .` and `pytest -q` (no API key needed; each test runs on a private copy of `data/`).
