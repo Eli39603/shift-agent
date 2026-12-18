@@ -92,6 +92,15 @@ table.grid td.cnt.off {color: #854F0B;}
 .chip.chg {outline: 2px solid #EF9F27; outline-offset: -1px;}
 .chip.x {background: transparent; color: #A9B4BE; font-weight: 500; text-decoration: line-through;}
 .legend {color: var(--muted); font-size: .8rem; margin: 6px 2px 0 0;}
+
+/* the schedule as it is posted: one table per post, a name in each of the 21 shifts */
+.post-title {font-weight: 700; color: var(--navy); margin: 14px 0 6px 0; font-size: 1.05rem;}
+.post-title .chip {font-size: .9rem;}
+table.board td.name {font-weight: 600; color: var(--navy); white-space: nowrap; padding: 9px 4px;}
+table.board td.name.chg {background: #FFF4E0; box-shadow: inset 0 0 0 2px #EF9F27;}
+table.board td.name.empty {color: #A9B4BE; font-weight: 400;}
+table.board td.shift {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 110px;}
+table.board td.shift small {display: block; color: var(--muted);}
 .legend .chip {font-size: .75rem;}
 .okbox {background: var(--teal-light); border: 1px solid #9FE1CB; color: var(--teal-dark); border-radius: 10px;
         padding: 8px 14px; font-weight: 600;}
@@ -205,6 +214,32 @@ def grid_html(week: dt.date, assign: dict, x_set: set, changed: set | None = Non
             + "".join(rows) + "</table></div>" + legend)
 
 
+def board_html(week: dt.date, assign: dict, changed: set | None = None) -> str:
+    """The schedule as it is posted on the wall: one table per post, 3 shifts x 7 days = 21 cells,
+    the employee's name in each cell. Cells changed by the last request are outlined."""
+    changed = changed or set()
+    staff = core.employee_by_id()
+    head = "".join(f'<th class="{"wk" if core.is_weekend(d) else ""}">{core.DAY_HE[d]}'
+                   f'<small>{core.day_date(week, d):%d.%m}</small></th>' for d in core.DAYS)
+    out = []
+    for p in core.POSTS:
+        rows = []
+        for s in core.SHIFTS:
+            cells = []
+            for d in core.DAYS:
+                e = assign.get((d, s, p))
+                cls = ["name", "wk" if core.is_weekend(d) else "", "chg" if (d, s, p) in changed else "",
+                       "" if e else "empty"]
+                cells.append(f'<td class="{" ".join(c for c in cls if c)}">'
+                             f'{html.escape(staff[e]["name"]) if e in staff else "—"}</td>')
+            rows.append(f'<tr><td class="shift"><b>{core.SHIFT_HE[s]}</b><small>{core.SHIFT_HOURS[s]}</small></td>'
+                        f'{"".join(cells)}</tr>')
+        out.append(f'<div class="post-title"><span class="chip {p}">{html.escape(core.POST_HE[p])}</span></div>'
+                   f'<div class="grid-wrap"><table class="grid board"><tr><th>משמרת</th>{head}</tr>'
+                   + "".join(rows) + "</table></div>")
+    return "".join(out) + '<div class="legend">משבצת מסומנת: השתנתה בבקשה האחרונה</div>'
+
+
 def changed_cells(changes: list[dict] | None) -> set:
     return {(c["day"], c["shift"], c["post"]) for c in changes or []}
 
@@ -315,7 +350,11 @@ def home_page() -> None:
         show_infeasible(st.session_state.infeasible)
     if assign:
         changed = (changed_cells(tools.changes(pub, assign)) if pub else st.session_state.changed) if d else set()
-        st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
+        by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד (יעדים ו-X'ים)"])
+        with by_post:
+            st.markdown(board_html(week, assign, changed), unsafe_allow_html=True)
+        with by_employee:
+            st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
         show_check(check)
     else:
         st.info("לשבוע הזה עוד אין סידור. אפשר לבנות אותו בלחיצה, או לבקש מהסוכן בצ'אט.")
