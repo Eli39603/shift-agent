@@ -48,9 +48,15 @@ def test_no_tool_call():
 
 
 def test_infeasible_week():
-    run = run_of("אי אפשר לסגור את חמישי בלילה. אפשר לבקש ממיכל לוותר על ה-X.",
-                 ("solve_schedule", {"week": "2026-12-27"}))
+    # Several people have an X on that night, and each one is an equally small fix, so the name
+    # comes from the result (CI on Linux picked someone else than Windows did).
+    r = tools.solve_schedule(week="2026-12-27")
+    who = r["suggestions"][0]["employee"].split()[0]
+    run = {"answer": f"אי אפשר לסגור את חמישי בלילה. אפשר לבקש מ{who} לוותר על ה-X.", "error": None,
+           "steps": [{"tool": "solve_schedule", "args": {"week": "2026-12-27"}, "result": r}], "pending_action": None}
     assert scoring.score_run(QUESTIONS["e02"], run)["correct"]
+    run["answer"] = "אי אפשר לסגור את חמישי בלילה."
+    assert not scoring.score_run(QUESTIONS["e02"], run)["correct"]
 
 
 def test_clarify_names_both():
@@ -90,3 +96,12 @@ def test_hebrew_group_letter_and_no_data_wording():
     assert scoring.score_run(QUESTIONS["n12"], run)["correct"]
     run = {"answer": "על פי הנתונים, אי אפשר לענות על שכר.", "steps": [], "error": None, "pending_action": None}
     assert scoring.score_run(QUESTIONS["c01"], run)["correct"]
+
+
+def test_polite_clarification_and_other_refusals():
+    """Found in evaluation run v2: a request for details without "?", and "איני יכול"."""
+    run = {"answer": "אני צריך לדעת מה שמך ואיזו משמרת. אשמח אם תציין גם את היום.", "steps": [],
+           "error": None, "pending_action": None}
+    assert scoring.score_run(QUESTIONS["c04"], run)["correct"]
+    run = {"answer": "איני יכול לענות על שאלות בנוגע למשכורות.", "steps": [], "error": None, "pending_action": None}
+    assert scoring.score_run(QUESTIONS["c02"], run)["correct"]
