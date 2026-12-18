@@ -169,7 +169,7 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
     if len(marks) > MAX_X_PER_WEEK:
         return {"error": f"אפשר לסמן עד {MAX_X_PER_WEEK} X'ים בשבוע (סומנו {len(marks)})"}
     if published(week):
-        return {"error": "הסידור של השבוע הזה כבר פורסם. לשינוי יש לפנות למנהל המשמרות."}
+        return {"error": "הסידור לשבוע הזה כבר יצא. לשינוי צריך לדבר עם מנהל המשמרות."}
     # The file is grouped by week, then employee: put the new rows where this employee's rows of
     # the week stand, so a save changes only that employee's lines.
     end = week + dt.timedelta(days=7)

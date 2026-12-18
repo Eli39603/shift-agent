@@ -15,10 +15,10 @@ SHIFT_OPTIONS = list(core.SHIFTS)
 
 def _x_sheet(emp: dict, week: dt.date) -> None:
     eid = emp["employee_id"]
-    st.markdown(f'<div class="section">סימון X לשבוע {week_label(week)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section">הגשת X\'ים · {week_label(week)}</div>', unsafe_allow_html=True)
     if core.published(week):
         mine = sorted((d, s) for (e, d, s) in core.unavailable(week) if e == eid)
-        st.info("הסידור של השבוע הזה כבר פורסם, ולכן אי אפשר לשנות X'ים. לשינוי יש לפנות למנהל המשמרות.")
+        st.info("הסידור לשבוע הזה כבר יצא. לשינוי צריך לדבר עם מנהל המשמרות.")
         if mine:
             st.caption("ה-X'ים שלך: " + ", ".join(f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" for d, s in mine))
         return
@@ -26,11 +26,10 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
     sent = core.submissions(week).get(eid)
     current = {(d, s) for (e, d, s) in core.unavailable(week) if e == eid}
     if sent:
-        st.success(f"נשלח למנהל ב-{dt.datetime.fromisoformat(sent):%d.%m בשעה %H:%M}. אפשר לעדכן ולשלוח שוב.")
+        st.success(f"הוגש ב-{dt.datetime.fromisoformat(sent):%d.%m, %H:%M}. אפשר לשנות ולהגיש שוב עד שהסידור יוצא.")
     else:
-        st.warning("עוד לא שלחת X'ים לשבוע הזה.")
-    st.caption(f"לחצו על המשמרות שאתם לא יכולים לעבוד בהן (עד {core.MAX_X_PER_WEEK}). "
-               "משמרת מסומנת = X.")
+        st.warning("עוד לא הגשת X'ים לשבוע הזה.")
+    st.caption(f"סמנו X על המשמרות שאתם לא יכולים לעבוד בהן. עד {core.MAX_X_PER_WEEK} בשבוע.")
 
     marks = set()
     for d in core.DAYS:
@@ -41,14 +40,14 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
 
     n = len(marks)
     over = n > core.MAX_X_PER_WEEK
-    (st.error if over else st.caption)(f"סומנו {n} מתוך {core.MAX_X_PER_WEEK} X'ים"
-                                       + (": יש להסיר חלק לפני השליחה." if over else ""))
-    if st.button("שליחה למנהל", type="primary", icon=":material/send:", disabled=over, use_container_width=True):
+    (st.error if over else st.caption)(f"{n} מתוך {core.MAX_X_PER_WEEK} X'ים"
+                                       + (". צריך להוריד כמה לפני ההגשה." if over else ""))
+    if st.button("הגשה", type="primary", icon=":material/send:", disabled=over, use_container_width=True):
         r = core.save_x_marks(week, eid, marks)
         if r.get("saved"):
-            st.toast("ה-X'ים נשלחו למנהל המשמרות", icon="✅")
+            st.toast("הוגש. מנהל המשמרות רואה את ה-X'ים שלך.", icon="✅")
             st.rerun()
-        st.error(r.get("error", "השליחה נכשלה"))
+        st.error(r.get("error", "ההגשה לא עברה. נסו שוב."))
 
 
 def _my_schedule(emp: dict, today: dt.date) -> None:
@@ -63,7 +62,7 @@ def _my_schedule(emp: dict, today: dt.date) -> None:
         shown = later[-1]
     assign = core.published(shown)
     mine = sorted(((d, s, p) for (d, s, p), e in assign.items() if e == eid), key=lambda k: core.SLOT_INDEX[k[:2]])
-    st.markdown(f'<div class="section">הסידור המפורסם · {week_label(shown)}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section">הסידור · {week_label(shown)}</div>', unsafe_allow_html=True)
     if mine:
         st.markdown("**המשמרות שלך:** " + " · ".join(
             f"{core.DAY_HE[d]} {core.SHIFT_HE[s]} ({core.POST_HE[p]})" for d, s, p in mine))

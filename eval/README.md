@@ -16,14 +16,15 @@
 - **Interval:** Wilson 95%. `report.py` writes `results.md`, `wilson.png` and the budget line R·M vs N_day.
 
 ## Iterations
-Each run's raw results are kept: `results/v1` … `results/v3`, and the current run in `results/`.
+Each run's raw results are kept: `results/v1` … `results/v4`, and the current run in `results/`.
 
 | Run | Change before the run | 3.1-flash-lite | 3.5-flash-lite | What failed |
 |---|---|---|---|---|
 | v1 | none | 31/32 | 31/32 | c05 in both: "יוסי" (two employees share the name) was completed by the model into "יוסי לוי" from the staff list. It built a schedule instead of asking. |
 | v2 | Prompt: pass names exactly as written, never complete a first name | 32/32 | 31/32 | 3.5 still completed the name (c05). A prompt rule alone is not enough. |
 | v3 | Code: `agent._guessed_name` stops a tool call that uses a full name the manager never wrote for a shared first name, and returns the candidates | 31/32 | 31/32 | 3.1: the same failing call repeated until the step limit (e05). 3.5: the new guard also stopped a correct swap, because `employee_out` is read from the draft, not from the manager. |
-| v4 | Code: a repeated identical call gets a "do not repeat" note; the guard ignores `employee_out` | **32/32** | **32/32** | none |
+| v4 | Code: a repeated identical call gets a "do not repeat" note; the guard ignores `employee_out` | 32/32 | 32/32 | none |
+| v5 | Prompt, wording only: answer like a shift manager talking to a colleague (no greeting, apology, exclamation marks or emojis) | **32/32** | **32/32** | none |
 
 Every fix is general: a rule about names, or a loop guard. None is specific to a question. Each one
 has a unit test in `tests/test_agent.py`.

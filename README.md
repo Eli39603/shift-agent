@@ -6,7 +6,7 @@
 
 The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
 Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
-request into tool calls. An **OR-Tools CP-SAT solver** builds the schedule, every rule is checked
+request into tool calls. An OR-Tools CP-SAT solver builds the schedule, every rule is checked
 in code, and the manager sees what changed. Nothing is published until the manager confirms.
 
 The workplace is real: a security company guarding a town, with a control room and a patrol,
@@ -16,10 +16,10 @@ three shifts a day and alternating weekends. The people and their constraints ar
 
 ## Why this is hard by hand
 
-- 2 posts × 3 shifts × 7 days = **42 cells** a week. 9 employees: 8 full-timers in two weekend
+- 2 posts × 3 shifts × 7 days = 42 cells a week. 9 employees: 8 full-timers in two weekend
   groups, plus a student.
 - A full-timer works 8 shifts in their weekend week and 2 in the other: 4·8 + 4·2 + 2 = 42.
-  **Supply equals demand exactly**, so there is no slack.
+  Supply equals demand exactly, so there is no slack.
 - The rules interact:
   - 8 hours of rest, so no back-to-back shifts, including Saturday night followed by Sunday morning;
   - up to 5 "X" marks per person per week;
@@ -88,7 +88,7 @@ the data and the drafts the tools built ([eval/README.md](eval/README.md)).
 
 | Model | Development set (R = 32) | Held-out set (R = 12, run once) | Model calls per question |
 |---|---|---|---|
-| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
+| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
 | gemini-3.5-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
 
 On this task the two models cannot be told apart: both intervals overlap almost entirely. The

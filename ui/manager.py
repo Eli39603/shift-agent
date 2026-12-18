@@ -135,7 +135,7 @@ def schedule_csv(week: dt.date, assign: dict) -> bytes:
 def show_check(check: dict) -> None:
     """Requirement: violations and warnings; a green mark when there are none."""
     if check["valid"] and not check["warnings"]:
-        st.markdown('<div class="okbox">✔ הסידור עומד בכל הכללים, וכל העובדים ביעד המשמרות שלהם</div>',
+        st.markdown('<div class="okbox">✔ אין חריגות, וכל עובד קיבל את מספר המשמרות שלו</div>',
                     unsafe_allow_html=True)
         return
     for v in check["violations"]:
@@ -149,13 +149,13 @@ def show_infeasible(r: dict) -> None:
     st.dataframe(pd.DataFrame([{"משמרת": b["text"], "פנויים": ", ".join(b["available"]) or "אף אחד"}
                                for b in r["bottlenecks"]]), hide_index=True, use_container_width=True)
     for s in r["suggestions"]:
-        st.info(f'💡 {s["text"]}')
+        st.info(s["text"])
 
 
 def render_steps(steps: list[dict]) -> None:
     """Requirement 3: every tool call, its arguments and its result, behind an expander."""
     for s in steps:
-        with st.expander(f'🔧 {s["tool"]}'):
+        with st.expander(f'כלי: {s["tool"]}'):
             st.write("ארגומנטים:")
             st.code(json.dumps(s["args"], ensure_ascii=False, indent=2), language="json")
             st.write("תוצאה:")
@@ -217,7 +217,7 @@ def home_page() -> None:
     if not pub:
         missing = [e["name"].split()[0] for e in core.employees() if e["employee_id"] not in core.submissions(week)]
         if missing:
-            st.info(f"עוד לא שלחו X'ים לשבוע הזה: {', '.join(missing)}. הפרטים בדף \"זמינות (X)\".")
+            st.info(f"עוד לא הגישו X'ים לשבוע הזה: {', '.join(missing)}. הפרטים בדף \"זמינות (X)\".")
     check = core.validate(week, assign, x_set) if assign else None
     group = core.weekend_group(week)
     members = ", ".join(e["name"].split()[0] for e in core.employees() if e["weekend_group"] == group)
@@ -240,10 +240,10 @@ def home_page() -> None:
             st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
         show_check(check)
     else:
-        st.info("לשבוע הזה עוד אין סידור. אפשר לבנות אותו בלחיצה, או לבקש מהסוכן בצ'אט.")
+        st.info("עוד אין סידור לשבוע הזה. אפשר לבנות אותו בכפתור למטה, או לבקש בצ'אט.")
 
     c1, c2, c3 = st.columns(3)
-    if c1.button("בנה סידור עם הפותר", icon=":material/auto_fix_high:", use_container_width=True):
+    if c1.button("בניית סידור", icon=":material/auto_fix_high:", use_container_width=True):
         r = tools.solve_schedule(week=week.isoformat())
         if r.get("draft_id"):
             st.session_state.draft_id, st.session_state.infeasible = r["draft_id"], None
@@ -251,10 +251,10 @@ def home_page() -> None:
         else:
             st.session_state.infeasible = r if r.get("status") == "infeasible" else None
         st.rerun()
-    if d and c2.button("אשר ופרסם סידור", icon=":material/check_circle:", type="primary", use_container_width=True):
+    if d and c2.button("פרסום הסידור", icon=":material/check_circle:", type="primary", use_container_width=True):
         st.session_state.pending = {"tool": "publish_schedule", "args": {"draft_id": st.session_state.draft_id}}
     if assign:
-        c3.download_button("הורד כ-CSV", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
+        c3.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
                            icon=":material/download:", use_container_width=True)
     chat_section()
 
@@ -288,7 +288,7 @@ def chat_section() -> None:
             st.session_state.pending = None
             st.rerun()
         if c2.button("❌ בטל", use_container_width=True):
-            st.session_state.messages.append({"role": "assistant", "content": "הפרסום בוטל. לא נשמר דבר."})
+            st.session_state.messages.append({"role": "assistant", "content": "בוטל. שום דבר לא נשמר."})
             st.session_state.pending = None
             st.rerun()
 
@@ -303,11 +303,11 @@ def chat_section() -> None:
             if on_screen:
                 earlier.append({"tool": "screen", "result": {"draft_id": st.session_state.draft_id,
                                                              "week_start": on_screen["week"].isoformat()}})
-        with st.spinner("הסוכן עובד על הסידור..."):
+        with st.spinner("עובד על זה..."):
             try:
                 r = agent.run_agent(history, model=st.session_state.model, fallback=True, earlier_steps=earlier)
             except Exception:   # never show a traceback
-                r = {"answer": "אירעה תקלה לא צפויה. נסו שוב או בחרו מודל אחר.", "steps": [],
+                r = {"answer": "משהו השתבש. נסו שוב, או בחרו מודל אחר בסרגל הצד.", "steps": [],
                      "error": "unexpected", "pending_action": None}
         used = r.get("model")
         st.session_state.messages.append({"role": "assistant", "content": r["answer"], "steps": r["steps"],
@@ -321,26 +321,26 @@ def chat_section() -> None:
 def availability_page() -> None:
     week = st.session_state.week
     x_set = core.unavailable(week)
-    page_header(f"זמינות · {week_label(week)}", f"כל עובד מסמן עד {core.MAX_X_PER_WEEK} X'ים בשבוע מהאפליקציה שלו")
+    page_header(f"זמינות · {week_label(week)}", f"כל עובד מגיש עד {core.MAX_X_PER_WEEK} X'ים בשבוע מהנייד")
     sent = core.submissions(week)
     staff = core.employees()
     missing = [e["name"] for e in staff if e["employee_id"] not in sent]
-    tiles([("שלחו X'ים", f"{len(sent)}/{len(staff)}", "good" if not missing else "warn"), ("סימוני X", len(x_set))])
+    tiles([("הגישו X'ים", f"{len(sent)}/{len(staff)}", "good" if not missing else "warn"), ("סימוני X", len(x_set))])
     if missing and not core.published(week):
-        st.warning("עוד לא שלחו: " + ", ".join(missing) + ". אפשר לבנות סידור גם בלעדיהם, ואז יש להם 0 X'ים.")
+        st.warning("עוד לא הגישו: " + ", ".join(missing) + ". אם בונים סידור עכשיו, הם ייחשבו פנויים בכל המשמרות.")
     st.dataframe(pd.DataFrame([{
         "עובד": e["name"],
-        "סטטוס": "נשלח" if e["employee_id"] in sent else "לא נשלח",
-        "מועד שליחה": (dt.datetime.fromisoformat(sent[e["employee_id"]]).strftime("%d.%m %H:%M")
+        "סטטוס": "הוגש" if e["employee_id"] in sent else "לא הוגש",
+        "מועד הגשה": (dt.datetime.fromisoformat(sent[e["employee_id"]]).strftime("%d.%m %H:%M")
                     if e["employee_id"] in sent else ""),
         "X'ים": sum(1 for (i, _d, _s) in x_set if i == e["employee_id"]),
     } for e in staff]), hide_index=True, use_container_width=True)
-    st.markdown('<div class="section">כל הסימונים</div>', unsafe_allow_html=True)
+    st.markdown("<div class=\"section\">ה-X'ים של כל העובדים</div>", unsafe_allow_html=True)
     cols = [f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" for d, s in core.SLOTS]
     df = pd.DataFrame([[("X" if (e["employee_id"], d, s) in x_set else "") for d, s in core.SLOTS]
                        for e in core.employees()], columns=cols, index=[e["name"] for e in core.employees()])
     st.dataframe(df, use_container_width=True)
-    st.caption("לבקשות שינוי (למשל עובד שלא יכול ברגע האחרון) משתמשים בצ'אט בדף הסידור.")
+    st.caption("עובד שלא יכול ברגע האחרון? כותבים את זה בצ'אט בדף הסידור.")
 
 
 def fairness_page() -> None:
@@ -355,7 +355,7 @@ def fairness_page() -> None:
     st.altair_chart(alt.Chart(df).mark_bar(color="#1F4E79").encode(
         y=alt.Y("עובד:N", sort="-x", title=None), x=alt.X("לילות:Q", title="משמרות לילה"),
         tooltip=["עובד", "לילות", "משמרות"]).properties(height=280), use_container_width=True)
-    st.caption("שלב ב': ציון לכל משמרת (לילה, שישי, שבת) ואיזון אוטומטי שלו בפותר לאורך זמן.")
+    st.caption("כרגע זה רק מוצג. בשלב הבא הפותר יאזן לילות וסופי שבוע לאורך זמן.")
 
 
 def run(logout) -> None:
