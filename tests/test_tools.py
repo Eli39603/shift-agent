@@ -172,3 +172,32 @@ def test_no_change_is_reported_plainly():
     r = tools.solve_schedule(draft_id=first["draft_id"],
                              unavailable=[{"employee": "יוסי לוי", "day": off[0], "shift": off[1]}])
     assert r["shifts_moved"] == 0 and "note" in r
+
+
+def test_infeasible_lists_every_person_who_could_fix_it():
+    """Several people marked New Year's Eve; each one alone would fix the week. All of them are
+    listed, in a fixed order, so the advice does not depend on the solver's tie-break."""
+    r = tools.solve_schedule(week="2026-12-27")
+    s = r["suggestions"][0]
+    names = [s["employee"], *s["alternatives"]]
+    assert len(names) > 1 and len(set(names)) == len(names)
+    assert tools.solve_schedule(week="2026-12-27")["suggestions"] == r["suggestions"]
+    for name in names:   # each suggestion really works
+        give_up = [{"employee": name, "day": s["day"], "shift": s["shift"]}]
+        fixed = tools.solve_schedule(week="2026-12-27", available=give_up)
+        assert fixed["status"] == "ok", name
+
+
+def test_publish_refuses_a_stale_draft():
+    """Two drafts of the same week: after one is published, the other was built on an older
+    schedule and must not overwrite it silently."""
+    a = tools.solve_schedule()
+    b = tools.solve_schedule(unavailable=[{"employee": "דנה", "day": "tue"}])
+    assert tools.publish_schedule(a["draft_id"])["published"]
+    assert "error" in tools.publish_schedule(b["draft_id"])
+
+
+def test_draft_store_is_bounded(monkeypatch):
+    monkeypatch.setattr(tools, "MAX_DRAFTS", 3)
+    ids = [tools.solve_schedule()["draft_id"] for _ in range(5)]
+    assert len(tools._DRAFTS) == 3 and tools.draft(ids[0]) is None and tools.draft(ids[-1])

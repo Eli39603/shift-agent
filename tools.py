@@ -19,6 +19,7 @@ import core
 import solver
 
 HISTORY_WEEKS = 8
+MAX_DRAFTS = 200     # drafts live in process memory; the oldest are dropped
 _DRAFTS: dict[str, dict] = {}
 _ids = itertools.count(1)
 
@@ -53,7 +54,8 @@ def _summary(assign: dict, week: dt.date) -> list[dict]:
     return out
 
 
-def _changes(before: dict, after: dict) -> list[dict]:
+def changes(before: dict, after: dict) -> list[dict]:
+    """The cells whose employee differs between two schedules, with a Hebrew line for each."""
     if not before:
         return []
     staff = core.employee_by_id()
@@ -101,6 +103,8 @@ def _marks(items, x_set: set, add: bool) -> tuple[list[str], dict | None]:
 
 def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict) -> str:
     draft_id = f"D{next(_ids)}"
+    while len(_DRAFTS) >= MAX_DRAFTS:
+        _DRAFTS.pop(next(iter(_DRAFTS)))
     _DRAFTS[draft_id] = {"week": week, "assign": dict(assign), "x_set": set(x_set), "notes": list(notes),
                          "published_before": base}
     return draft_id
@@ -173,31 +177,18 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
     base = base_draft["assign"] if base_draft else (pub if keep_published else {})
     result = solver.solve(w, x_set, base=base or None)
     if result["status"] != "ok":
-        diag = solver.diagnose(w, x_set)
-        staff = core.employee_by_id()
-        return {"status": "infeasible", "week_start": w.isoformat(), "changes_applied": notes,
-                "bottlenecks": [{"day": b["day"], "shift": b["shift"], "missing": b["missing"],
-                                 "available": [staff[e]["name"] for e in b["available"]],
-                                 "text": f"{_label(b['day'], b['shift'])}: "
-                                         + (f"פנוי רק עובד אחד ({staff[b['available'][0]]['name']})" if len(b['available']) == 1
-                                            else "אין אף עובד פנוי")} for b in diag["bottlenecks"]],
-                "suggestions": [{"employee": staff[e]["name"], "day": d, "shift": s,
-                                 "others_with_x": [staff[o]["name"] for (o, d2, s2) in x_set
-                                                   if d2 == d and s2 == s and o != e],
-                                 "text": f"לבקש מ{staff[e]['name']} לוותר על ה-X ב{_label(d, s)}"}
-                                for e, d, s in diag["release"]],
-                "message": "אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים."}
+        return _infeasible(w, x_set, notes)
 
     check = core.validate(w, result["assign"], x_set)
     if not check["valid"]:   # never show a schedule that breaks a rule
         return {"error": "הפותר החזיר סידור שלא עבר בדיקה", "violations": check["violations"]}
     new_id = _draft(w, result["assign"], x_set, notes, pub)
-    vs_draft = _changes(base_draft["assign"], result["assign"]) if base_draft else None
-    moved = vs_draft if base_draft else _changes(pub, result["assign"]) if pub else None
+    vs_draft = changes(base_draft["assign"], result["assign"]) if base_draft else None
+    moved = vs_draft if base_draft else changes(pub, result["assign"]) if pub else None
     out = {"status": "ok", "draft_id": new_id, "week_start": w.isoformat(),
            "weekend_group_on_duty": core.weekend_group(w), "changes_applied": notes,
            "schedule": _rows(result["assign"], w), "summary": _summary(result["assign"], w),
-           "changes_vs_published": _changes(pub, result["assign"]), "changes_vs_draft": vs_draft,
+           "changes_vs_published": changes(pub, result["assign"]), "changes_vs_draft": vs_draft,
            "validation": check}
     if moved is not None:   # re-planning: say plainly how many shifts moved, also when none did
         out["shifts_moved"] = len(moved)
@@ -205,6 +196,37 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
             out["note"] = ("הסידור לא השתנה: השינויים בזמינות לא נגעו במשמרות שכבר היו משובצות "
                            "(העובד לא היה משובץ שם).")
     return out
+
+
+def _infeasible(w: dt.date, x_set: set, notes: list[str]) -> dict:
+    """Why the week cannot be staffed, and whom to ask to give up an X.
+
+    The solver finds the fewest X's to give up. When several people marked the same shift, any
+    of them may do; every one who would really fix the week is listed (checked by solving), the
+    one with the most X's that week first, so the answer does not depend on the solver's tie-break."""
+    diag = solver.diagnose(w, x_set)
+    staff = core.employee_by_id()
+    x_count = {e: sum(1 for (i, _d, _s) in x_set if i == e) for e in staff}
+    release = set(diag["release"])
+    suggestions = []
+    for e, d, s in diag["release"]:
+        holders = sorted((o for (o, d2, s2) in x_set if (d2, s2) == (d, s)), key=lambda o: (-x_count[o], o))
+        others = release - {(e, d, s)}
+        works = [o for o in holders
+                 if o == e or solver.solve(w, x_set - others - {(o, d, s)})["status"] == "ok"]
+        names = [staff[o]["name"] for o in works]
+        suggestions.append({"employee": names[0], "alternatives": names[1:], "day": d, "shift": s,
+                            "text": f"לבקש מ{names[0]} לוותר על ה-X ב{_label(d, s)}"
+                                    + (f" (גם {len(names) - 1} אחרים שסימנו X שם יכולים)" if names[1:] else "")})
+    return {"status": "infeasible", "week_start": w.isoformat(), "changes_applied": notes,
+            "bottlenecks": [{"day": b["day"], "shift": b["shift"], "missing": b["missing"],
+                             "available": [staff[e]["name"] for e in b["available"]],
+                             "text": f"{_label(b['day'], b['shift'])}: "
+                                     + (f"פנוי רק עובד אחד ({staff[b['available'][0]]['name']})"
+                                        if len(b["available"]) == 1 else "אין אף עובד פנוי")}
+                            for b in diag["bottlenecks"]],
+            "suggestions": suggestions,
+            "message": "אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים."}
 
 
 # ---------- tool 3: validate ----------
@@ -236,7 +258,8 @@ def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: li
             e_out, err = core.find_employee(sw["employee_out"])
             if err:
                 return err
-            post = next((p for p in core.POSTS if assign.get((sw["day"], sw["shift"], p)) == e_out["employee_id"]), None)
+            post = next((p for p in core.POSTS
+                         if assign.get((sw["day"], sw["shift"], p)) == e_out["employee_id"]), None)
             if post is None:
                 return {"error": f"{e_out['name']} לא משובץ ב{_label(sw['day'], sw['shift'])}"}
         if post not in core.POSTS:
@@ -244,7 +267,7 @@ def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: li
         assign[(sw["day"], sw["shift"], post)] = e_in["employee_id"]
         notes.append(f"החלפה ידנית: {e_in['name']} ב{_label(sw['day'], sw['shift'], post)}")
     check = core.validate(w, assign, x_set)
-    out = {"week_start": w.isoformat(), **check, "changes": _changes(before, assign),
+    out = {"week_start": w.isoformat(), **check, "changes": changes(before, assign),
            "summary": _summary(assign, w)}
     if check["valid"] and swaps:
         out["draft_id"] = _draft(w, assign, x_set, notes, core.published(w))
@@ -261,6 +284,8 @@ def publish_schedule(draft_id: str, note: str = "") -> dict:
     if d is None:
         return {"error": f"לא נמצא טיוטה {draft_id}"}
     w, assign = d["week"], d["assign"]
+    if core.published(w) != (d["published_before"] or {}):
+        return {"error": "הסידור של השבוע הזה השתנה מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש."}
     check = core.validate(w, assign, d["x_set"])
     if not check["valid"]:
         return {"error": "הטיוטה לא עוברת בדיקה ולא נשמרה", "violations": check["violations"]}

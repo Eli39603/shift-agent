@@ -30,7 +30,8 @@ agent.py           # agent loop (max 6 model calls), system prompt, tool schemas
 app.py             # Streamlit UI: weekly grid, chat, availability, fairness
 data/generate.py   # synthetic data, seed 42
 tests/             # pytest: rules + solver, tools, agent loop (fake model), scorer
-eval/              # questions.json (32), scoring.py, run_eval.py, report.py, results/
+eval/              # questions.json (32, dev), heldout.json (12), scoring.py, run_eval.py, report.py, results/
+docs/              # screenshot for the README (landing page goes here too)
 ```
 
 ## Do / Don't
@@ -39,9 +40,12 @@ eval/              # questions.json (32), scoring.py, run_eval.py, report.py, re
 - Do run `python data/generate.py` after changing the data generator, then `pytest -q`.
 - Don't write to `data/*.csv` except through `publish_schedule` after UI confirmation.
 - Don't change or delete existing tests to make code pass.
+- Don't tune the agent on `eval/heldout.json`: it measures, it is not for fixing. Fixes are found
+  with the development set and logged in `eval/README.md`.
 - Don't commit `.env` or any API key. Don't commit directly to `main`: branch + PR.
 
 ## Testing
-- `pytest -q` (no API key needed; each test runs on a private copy of `data/`).
+- `ruff check .` and `pytest -q` (no API key needed; each test runs on a private copy of `data/`).
+  CI runs both on every PR; main accepts changes only through a PR with CI green.
 - Agent answers are measured by the evaluation set:
   `python eval/run_eval.py --model <id>` (resumable), then `python eval/report.py`.

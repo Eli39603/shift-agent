@@ -201,7 +201,7 @@ def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
                 violations.append({"rule": "unavailable", "employee_id": e, "day": d, "shift": s,
                                    "text": f"{name} סימן X על {where(d, s)}"})
         idx = sorted({SLOT_INDEX[sl] for sl in seen})
-        for a, b in zip(idx, idx[1:]):
+        for a, b in zip(idx, idx[1:], strict=False):
             if b == a + 1:
                 d, s = SLOTS[b]
                 violations.append({"rule": "rest", "employee_id": e, "day": d, "shift": s,

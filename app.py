@@ -38,9 +38,11 @@ st.markdown("""
 :root {--teal: #0F6E56; --teal-dark: #085041; --teal-light: #E1F5EE; --navy: #1F2D3D; --muted: #5B6B7C; --line: #E1E6E4;
        --control: #1F4E79; --control-bg: #E3EDF7; --patrol: #0F6E56; --patrol-bg: #E1F5EE;}
 html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button, .stApp input, .stApp textarea,
-.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
+.stApp h1, .stApp h2, .stApp h3, .stApp h4,
+.stApp span:not([data-testid="stIconMaterial"]):not(.material-symbols-rounded)
 {font-family: 'Noto Sans Hebrew', 'Segoe UI', Arial, sans-serif !important;}
-.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"] {direction: rtl; text-align: right;}
+.stApp, .stMarkdown, .stChatMessage, .stButton, .stAlert, .stForm, [data-testid="stSidebar"]
+{direction: rtl; text-align: right;}
 [data-testid="stVegaLiteChart"], pre, code {direction: ltr;}
 .stApp {background: #F3F5F4;}
 #MainMenu, footer, [data-testid="stDecoration"], [data-testid="stStatusWidget"] {display: none !important;}
@@ -74,14 +76,15 @@ section[data-testid="stSidebar"] {background: #FFFFFF; border-left: 1px solid va
 /* the weekly schedule: one row per employee, one column per day */
 .grid-wrap {overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px;}
 table.grid {width: 100%; border-collapse: collapse; direction: rtl; font-size: .86rem;}
-table.grid th {background: #F7F9F8; color: var(--navy); font-weight: 700; padding: 7px 6px; border-bottom: 1px solid var(--line);
-               text-align: center; white-space: nowrap;}
+table.grid th {background: #F7F9F8; color: var(--navy); font-weight: 700; padding: 7px 6px;
+               border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap;}
 table.grid th small {display: block; color: var(--muted); font-weight: 400;}
 table.grid th.wk, table.grid td.wk {background: #FBF8F1;}
-table.grid td {border-top: 1px solid #EEF2EF; padding: 5px 4px; text-align: center; vertical-align: middle; min-width: 86px;}
+table.grid td {border-top: 1px solid #EEF2EF; padding: 5px 4px; text-align: center; vertical-align: middle;
+               min-width: 86px;}
 table.grid td.who {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 120px;}
 table.grid td.who b {color: var(--navy);} table.grid td.who small {color: var(--muted); display: block;}
-table.grid td.cnt {font-weight: 700; color: var(--navy); white-space: nowrap;}
+table.grid td.cnt, table.grid th.cnt {font-weight: 700; color: var(--navy); white-space: nowrap; min-width: 70px;}
 table.grid td.cnt.off {color: #854F0B;}
 .chip {display: inline-block; border-radius: 6px; padding: 2px 7px; margin: 1px; font-weight: 600; white-space: nowrap;}
 .chip.control {background: var(--control-bg); color: var(--control);}
@@ -137,7 +140,8 @@ with st.sidebar:
     st.markdown('<div class="side-brand"><b>ShiftPlanner</b><small>כלי עבודה למנהל המשמרות</small></div>',
                 unsafe_allow_html=True)
     st.markdown(f"<style>section[data-testid=\"stSidebar\"] .st-key-nav_{st.session_state.page} button "
-                "{background: var(--teal-light) !important; color: var(--teal-dark) !important; font-weight: 700 !important;}"
+                "{background: var(--teal-light) !important; color: var(--teal-dark) !important; "
+                "font-weight: 700 !important;}"
                 "</style>", unsafe_allow_html=True)
     for page, label, icon in NAV:
         if st.button(label, key=f"nav_{page}", icon=icon, type="tertiary", use_container_width=True):
@@ -194,9 +198,10 @@ def grid_html(week: dt.date, assign: dict, x_set: set, changed: set | None = Non
         rows.append(f'<tr><td class="who"><b>{html.escape(e["name"])}</b><small>{group}</small></td>{"".join(cells)}'
                     f'<td class="cnt{" off" if got != t else ""}">{got}/{t}</td></tr>')
     legend = ('<div class="legend"><span class="chip control">חמ"ל</span> <span class="chip patrol">סיור</span> '
-              '<span class="chip x">X</span> לא זמין · <span class="chip patrol chg">שינוי</span> השתנה בבקשה האחרונה · '
+              '<span class="chip x">X</span> לא זמין · '
+              '<span class="chip patrol chg">שינוי</span> השתנה בבקשה האחרונה · '
               'משמרות: בפועל/יעד</div>')
-    return (f'<div class="grid-wrap"><table class="grid"><tr><th>עובד</th>{head}<th>משמרות</th></tr>'
+    return (f'<div class="grid-wrap"><table class="grid"><tr><th>עובד</th>{head}<th class="cnt">משמרות</th></tr>'
             + "".join(rows) + "</table></div>" + legend)
 
 
@@ -206,9 +211,10 @@ def changed_cells(changes: list[dict] | None) -> set:
 
 def schedule_csv(week: dt.date, assign: dict) -> bytes:
     staff = core.employee_by_id()
+    cells = sorted(assign.items(), key=lambda kv: (core.SLOT_INDEX[kv[0][:2]], kv[0][2]))
     df = pd.DataFrame([{"תאריך": core.day_date(week, d).isoformat(), "יום": core.DAY_HE[d], "משמרת": core.SHIFT_HE[s],
                         "שעות": core.SHIFT_HOURS[s], "עמדה": core.POST_HE[p], "עובד": staff[e]["name"]}
-                       for (d, s, p), e in sorted(assign.items(), key=lambda kv: (core.SLOT_INDEX[kv[0][:2]], kv[0][2]))])
+                       for (d, s, p), e in cells])
     return df.to_csv(index=False).encode("utf-8-sig")
 
 
@@ -232,9 +238,9 @@ def show_infeasible(r: dict) -> None:
         st.info(f'💡 {s["text"]}')
 
 
-def render_steps(steps: list[dict], msg_index: int) -> None:
+def render_steps(steps: list[dict]) -> None:
     """Requirement 3: every tool call, its arguments and its result, behind an expander."""
-    for i, s in enumerate(steps):
+    for s in steps:
         with st.expander(f'🔧 {s["tool"]}'):
             st.write("ארגומנטים:")
             st.code(json.dumps(s["args"], ensure_ascii=False, indent=2), language="json")
@@ -258,7 +264,7 @@ def render_steps(steps: list[dict], msg_index: int) -> None:
 def render_message(m: dict, msg_index: int) -> None:
     with st.chat_message(m["role"]):
         if m.get("steps"):
-            render_steps(m["steps"], msg_index)
+            render_steps(m["steps"])
         (st.warning if m.get("error") else st.markdown)(m["content"])
         if m.get("fallback_model"):
             st.caption(f'המודל שנבחר לא היה זמין. ענה: {m["fallback_model"]}')
@@ -308,7 +314,7 @@ def home_page() -> None:
     if st.session_state.infeasible and core.parse_week(st.session_state.infeasible["week_start"]) == week:
         show_infeasible(st.session_state.infeasible)
     if assign:
-        changed = (changed_cells(tools._changes(pub, assign)) if pub else st.session_state.changed) if d else set()
+        changed = (changed_cells(tools.changes(pub, assign)) if pub else st.session_state.changed) if d else set()
         st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
         show_check(check)
     else:
@@ -353,8 +359,8 @@ def chat_section() -> None:
         if c1.button("✅ אשר", use_container_width=True):
             out = agent.execute_pending(pending)
             text = "הסידור פורסם." if out.get("published") else f'הפרסום נכשל: {out.get("error", "שגיאה")}'
-            st.session_state.messages.append({"role": "assistant", "content": text,
-                                              "steps": [{"tool": pending["tool"], "args": pending["args"], "result": out}]})
+            step = {"tool": pending["tool"], "args": pending["args"], "result": out}
+            st.session_state.messages.append({"role": "assistant", "content": text, "steps": [step]})
             if out.get("published"):
                 st.session_state.draft_id = None
             st.session_state.pending = None
@@ -371,8 +377,10 @@ def chat_section() -> None:
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
         if st.session_state.draft_id:   # the draft on screen (also one built with the button) is the latest
-            earlier.append({"tool": "screen", "result": {"draft_id": st.session_state.draft_id,
-                                                         "week_start": tools.draft(st.session_state.draft_id)["week"].isoformat()}})
+            on_screen = tools.draft(st.session_state.draft_id)
+            if on_screen:
+                earlier.append({"tool": "screen", "result": {"draft_id": st.session_state.draft_id,
+                                                             "week_start": on_screen["week"].isoformat()}})
         with st.spinner("הסוכן עובד על הסידור..."):
             try:
                 r = agent.run_agent(history, model=st.session_state.model, fallback=True, earlier_steps=earlier)
@@ -409,8 +417,8 @@ def fairness_page() -> None:
     page_header("הוגנות לאורך זמן", f"{tools.HISTORY_WEEKS} השבועות שלפני {week_label(week)}")
     hist = tools.history(week)
     df = pd.DataFrame([{"עובד": e["name"], "משמרות": hist[e["employee_id"]]["shifts"],
-                        "לילות": hist[e["employee_id"]]["nights"], "סופי שבוע": hist[e["employee_id"]]["weekend_shifts"]}
-                       for e in core.employees()])
+                        "לילות": hist[e["employee_id"]]["nights"],
+                        "סופי שבוע": hist[e["employee_id"]]["weekend_shifts"]} for e in core.employees()])
     df["אחוז לילות"] = (df["לילות"] / df["משמרות"].where(df["משמרות"] > 0)).fillna(0).map("{:.0%}".format)
     st.dataframe(df, hide_index=True, use_container_width=True)
     st.altair_chart(alt.Chart(df).mark_bar(color="#1F4E79").encode(

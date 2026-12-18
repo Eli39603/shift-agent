@@ -1,4 +1,4 @@
-# Runs the test suite on every pull request and on every push to main.
+# Lint and tests on every pull request and on every push to main.
 # The tests use a fake model, so no API key is needed.
 name: tests
 
@@ -16,5 +16,6 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt ruff==0.14.10
+      - run: ruff check .
       - run: python -m pytest -q
