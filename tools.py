@@ -1,0 +1,280 @@
+"""The four agent tools. Each is deterministic, returns a JSON-serializable dict, and on a
+problem returns {"error": ...} instead of raising (CLAUDE.md).
+
+- get_week          read: employees, X's, targets, the published schedule, fairness history
+- solve_schedule    compute: run the solver with availability changes, validate, return a draft
+- validate_schedule compute: apply manual swaps to a draft and check every rule
+- publish_schedule  write: save a draft as the week's schedule (only after the manager confirms)
+
+Drafts live in memory under a draft_id, so a follow-up question ("and Avi can't on
+Thursday either") continues from the last draft instead of starting over.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import itertools
+
+import core
+import solver
+
+HISTORY_WEEKS = 8
+_DRAFTS: dict[str, dict] = {}
+_ids = itertools.count(1)
+
+
+# ---------- helpers ----------
+
+def _week(value) -> tuple[dt.date | None, dict | None]:
+    try:
+        return core.parse_week(value), None
+    except (ValueError, TypeError):
+        return None, {"error": f"תאריך שבוע לא תקין: {value}. יש לתת תאריך YYYY-MM-DD או next"}
+
+
+def _label(d: str, s: str, p: str | None = None) -> str:
+    return f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" + (f" ({core.POST_HE[p]})" if p else "")
+
+
+def _rows(assign: dict, week: dt.date) -> list[dict]:
+    staff = core.employee_by_id()
+    return [{"day": d, "date": core.day_date(week, d).isoformat(), "shift": s, "post": p,
+             "employee_id": assign[(d, s, p)], "name": staff[assign[(d, s, p)]]["name"]}
+            for d, s, p in core.CELLS if (d, s, p) in assign]
+
+
+def _summary(assign: dict, week: dt.date) -> list[dict]:
+    out = []
+    for e in core.employees():
+        mine = [(d, s) for (d, s, _p), x in assign.items() if x == e["employee_id"]]
+        out.append({"employee_id": e["employee_id"], "name": e["name"], "shifts": len(mine),
+                    "target": core.target(e, week), "nights": sum(s == "night" for _d, s in mine),
+                    "weekend_shifts": sum(core.is_weekend(d) for d, _s in mine)})
+    return out
+
+
+def _changes(before: dict, after: dict) -> list[dict]:
+    if not before:
+        return []
+    staff = core.employee_by_id()
+    name = lambda e: staff[e]["name"] if e in staff else None  # noqa: E731
+    return [{"day": d, "shift": s, "post": p, "before": name(before.get((d, s, p))),
+             "after": name(after.get((d, s, p))),
+             "text": f"{_label(d, s, p)}: {name(before.get((d, s, p))) or '-'} ← {name(after.get((d, s, p))) or '-'}"}
+            for d, s, p in core.CELLS if before.get((d, s, p)) != after.get((d, s, p))]
+
+
+def history(week: dt.date) -> dict[int, dict]:
+    """Per employee over the weeks before `week`: shifts, nights and weekend shifts."""
+    start = week - dt.timedelta(weeks=HISTORY_WEEKS)
+    out = {e["employee_id"]: {"shifts": 0, "nights": 0, "weekend_shifts": 0} for e in core.employees()}
+    for r in core.read_csv("schedules.csv"):
+        d = dt.date.fromisoformat(r["date"])
+        e = int(r["employee_id"])
+        if start <= d < week and e in out:
+            out[e]["shifts"] += 1
+            out[e]["nights"] += r["shift"] == "night"
+            out[e]["weekend_shifts"] += core.DAYS[(d.weekday() + 1) % 7] in core.WEEKEND_DAYS
+    return out
+
+
+def _marks(items, x_set: set, add: bool) -> tuple[list[str], dict | None]:
+    """Apply availability changes [{employee, day, shift?}] to x_set. No shift = the whole day."""
+    done = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            return done, {"error": "כל שינוי זמינות צריך להיות אובייקט עם employee, day ו-shift"}
+        emp, err = core.find_employee(item.get("employee", ""))
+        if err:
+            return done, err
+        day, shift = item.get("day"), item.get("shift")
+        if day not in core.DAYS:
+            return done, {"error": f"יום לא תקין: {day}. אחד מ-{', '.join(core.DAYS)}"}
+        if shift not in (None, "", *core.SHIFTS):
+            return done, {"error": f"משמרת לא תקינה: {shift}. אחת מ-{', '.join(core.SHIFTS)}"}
+        for s in ([shift] if shift else core.SHIFTS):
+            key = (emp["employee_id"], day, s)
+            (x_set.add if add else x_set.discard)(key)
+            done.append(f"{emp['name']}: {'נוסף X' if add else 'הוסר X'} ב{_label(day, s)}")
+    return done, None
+
+
+def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict) -> str:
+    draft_id = f"D{next(_ids)}"
+    _DRAFTS[draft_id] = {"week": week, "assign": dict(assign), "x_set": set(x_set), "notes": list(notes),
+                         "published_before": base}
+    return draft_id
+
+
+def draft(draft_id: str) -> dict | None:
+    """A draft by id (the UI uses it to show and approve a schedule)."""
+    return _DRAFTS.get(draft_id)
+
+
+# ---------- tool 1: read ----------
+
+def get_week(week: str = "next", employee: str | None = None) -> dict:
+    """Employees, targets and X's of a week, its published schedule if any, and the history."""
+    w, err = _week(week)
+    if err:
+        return err
+    emp = None
+    if employee:
+        emp, err = core.find_employee(employee)
+        if err:
+            return err
+    x_set = core.unavailable(w)
+    hist = history(w)
+    pub = core.published(w)
+    people = []
+    for e in core.employees():
+        if emp and e["employee_id"] != emp["employee_id"]:
+            continue
+        x = [{"day": d, "shift": s} for (i, d, s) in sorted(x_set, key=lambda k: core.SLOT_INDEX[k[1:]])
+             if i == e["employee_id"]]
+        people.append({**e, "target": core.target(e, w), "x_marks": x, "x_count": len(x),
+                       f"last_{HISTORY_WEEKS}_weeks": hist[e["employee_id"]]})
+    rows = _rows(pub, w)
+    if emp:
+        rows = [r for r in rows if r["employee_id"] == emp["employee_id"]]
+    return {"week_start": w.isoformat(), "week_end": (w + dt.timedelta(days=6)).isoformat(),
+            "weekend_group_on_duty": core.weekend_group(w), "employees": people,
+            "published": bool(pub), "schedule": rows,
+            "summary": _summary(pub, w) if pub and not emp else None}
+
+
+# ---------- tool 2: solve ----------
+
+def solve_schedule(week: str = "next", unavailable: list | None = None, available: list | None = None,
+                   draft_id: str | None = None, keep_published: bool = True) -> dict:
+    """Build the week's schedule with the solver. `unavailable` / `available` change the X's
+    (e.g. "Dana can't on Tuesday"); `draft_id` continues from an earlier draft. When the week
+    is already published and keep_published is true, the new schedule changes as little as
+    possible. Every schedule returned has passed validation."""
+    base_draft = _DRAFTS.get(draft_id) if draft_id else None
+    if draft_id and base_draft is None:
+        return {"error": f"לא נמצא טיוטה {draft_id}. יש להריץ solve_schedule בלי draft_id"}
+    if base_draft:
+        w, x_set, notes = base_draft["week"], set(base_draft["x_set"]), list(base_draft["notes"])
+    else:
+        w, err = _week(week)
+        if err:
+            return err
+        x_set, notes = core.unavailable(w), []
+    added, err = _marks(unavailable, x_set, add=True)
+    if err:
+        return err
+    removed, err = _marks(available, x_set, add=False)
+    if err:
+        return err
+    notes += added + removed
+
+    pub = core.published(w)
+    base = base_draft["assign"] if base_draft else (pub if keep_published else {})
+    result = solver.solve(w, x_set, base=base or None)
+    if result["status"] != "ok":
+        diag = solver.diagnose(w, x_set)
+        staff = core.employee_by_id()
+        return {"status": "infeasible", "week_start": w.isoformat(), "changes_applied": notes,
+                "bottlenecks": [{"day": b["day"], "shift": b["shift"], "missing": b["missing"],
+                                 "available": [staff[e]["name"] for e in b["available"]],
+                                 "text": f"{_label(b['day'], b['shift'])}: "
+                                         + (f"פנוי רק עובד אחד ({staff[b['available'][0]]['name']})" if len(b['available']) == 1
+                                            else "אין אף עובד פנוי")} for b in diag["bottlenecks"]],
+                "suggestions": [{"employee": staff[e]["name"], "day": d, "shift": s,
+                                 "others_with_x": [staff[o]["name"] for (o, d2, s2) in x_set
+                                                   if d2 == d and s2 == s and o != e],
+                                 "text": f"לבקש מ{staff[e]['name']} לוותר על ה-X ב{_label(d, s)}"}
+                                for e, d, s in diag["release"]],
+                "message": "אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים."}
+
+    check = core.validate(w, result["assign"], x_set)
+    if not check["valid"]:   # never show a schedule that breaks a rule
+        return {"error": "הפותר החזיר סידור שלא עבר בדיקה", "violations": check["violations"]}
+    new_id = _draft(w, result["assign"], x_set, notes, pub)
+    vs_draft = _changes(base_draft["assign"], result["assign"]) if base_draft else None
+    moved = vs_draft if base_draft else _changes(pub, result["assign"]) if pub else None
+    out = {"status": "ok", "draft_id": new_id, "week_start": w.isoformat(),
+           "weekend_group_on_duty": core.weekend_group(w), "changes_applied": notes,
+           "schedule": _rows(result["assign"], w), "summary": _summary(result["assign"], w),
+           "changes_vs_published": _changes(pub, result["assign"]), "changes_vs_draft": vs_draft,
+           "validation": check}
+    if moved is not None:   # re-planning: say plainly how many shifts moved, also when none did
+        out["shifts_moved"] = len(moved)
+        if not moved:
+            out["note"] = ("הסידור לא השתנה: השינויים בזמינות לא נגעו במשמרות שכבר היו משובצות "
+                           "(העובד לא היה משובץ שם).")
+    return out
+
+
+# ---------- tool 3: validate ----------
+
+def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: list | None = None) -> dict:
+    """Check a schedule: the draft `draft_id`, or the week's published schedule. `swaps` are manual
+    changes [{day, shift, employee_in, employee_out | post}]. A valid result becomes a new draft."""
+    if draft_id:
+        d0 = _DRAFTS.get(draft_id)
+        if d0 is None:
+            return {"error": f"לא נמצא טיוטה {draft_id}"}
+        w, assign, x_set, notes = d0["week"], dict(d0["assign"]), d0["x_set"], list(d0["notes"])
+    else:
+        w, err = _week(week)
+        if err:
+            return err
+        assign, x_set, notes = core.published(w), core.unavailable(w), []
+        if not assign:
+            return {"error": "לשבוע הזה אין סידור מפורסם. קודם בונים טיוטה עם solve_schedule"}
+    before = dict(assign)
+    for sw in swaps or []:
+        if not isinstance(sw, dict) or sw.get("day") not in core.DAYS or sw.get("shift") not in core.SHIFTS:
+            return {"error": "כל החלפה צריכה day, shift ו-employee_in"}
+        e_in, err = core.find_employee(sw.get("employee_in", ""))
+        if err:
+            return err
+        post = sw.get("post")
+        if sw.get("employee_out"):
+            e_out, err = core.find_employee(sw["employee_out"])
+            if err:
+                return err
+            post = next((p for p in core.POSTS if assign.get((sw["day"], sw["shift"], p)) == e_out["employee_id"]), None)
+            if post is None:
+                return {"error": f"{e_out['name']} לא משובץ ב{_label(sw['day'], sw['shift'])}"}
+        if post not in core.POSTS:
+            return {"error": "יש לציין employee_out (את מי מחליפים) או post"}
+        assign[(sw["day"], sw["shift"], post)] = e_in["employee_id"]
+        notes.append(f"החלפה ידנית: {e_in['name']} ב{_label(sw['day'], sw['shift'], post)}")
+    check = core.validate(w, assign, x_set)
+    out = {"week_start": w.isoformat(), **check, "changes": _changes(before, assign),
+           "summary": _summary(assign, w)}
+    if check["valid"] and swaps:
+        out["draft_id"] = _draft(w, assign, x_set, notes, core.published(w))
+        out["schedule"] = _rows(assign, w)
+    return out
+
+
+# ---------- tool 4: write ----------
+
+def publish_schedule(draft_id: str, note: str = "") -> dict:
+    """Save a draft as the week's published schedule, with its availability changes.
+    A write action: the agent loop never runs it; the UI does after the manager confirms."""
+    d = _DRAFTS.get(draft_id)
+    if d is None:
+        return {"error": f"לא נמצא טיוטה {draft_id}"}
+    w, assign = d["week"], d["assign"]
+    check = core.validate(w, assign, d["x_set"])
+    if not check["valid"]:
+        return {"error": "הטיוטה לא עוברת בדיקה ולא נשמרה", "violations": check["violations"]}
+    end = w + dt.timedelta(days=7)
+    in_week = lambda r: w <= dt.date.fromisoformat(r["date"]) < end  # noqa: E731
+    rows = [r for r in core.read_csv("schedules.csv") if not in_week(r)]
+    rows += [{"date": r["date"], "shift": r["shift"], "post": r["post"], "employee_id": r["employee_id"]}
+             for r in _rows(assign, w)]
+    rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), r["post"]))
+    core.write_csv("schedules.csv", rows, ["date", "shift", "post", "employee_id"])
+    x_rows = [r for r in core.read_csv("availability.csv") if not in_week(r)]
+    x_rows += [{"employee_id": e, "date": core.day_date(w, day).isoformat(), "shift": s}
+               for e, day, s in sorted(d["x_set"], key=lambda k: (core.SLOT_INDEX[k[1:]], k[0]))]
+    x_rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), int(r["employee_id"])))
+    core.write_csv("availability.csv", x_rows, ["employee_id", "date", "shift"])
+    return {"published": True, "week_start": w.isoformat(), "shifts": len(assign), "note": note[:300],
+            "changes_applied": d["notes"]}

@@ -1,0 +1,169 @@
+"""The schedule rules (core.validate) and the solver. Expected values come from the rules in
+SPEC.md, not from running the code."""
+
+import datetime as dt
+
+import pytest
+
+import core
+import solver
+
+PLANNING = dt.date(2026, 12, 20)     # weekend group A on duty
+NEW_YEAR = dt.date(2026, 12, 27)     # weekend group B on duty; Thursday night has one free person
+
+
+@pytest.fixture
+def good():
+    """A valid schedule of the planning week, from the solver."""
+    r = solver.solve(PLANNING, core.unavailable(PLANNING))
+    assert r["status"] == "ok"
+    return r["assign"]
+
+
+def rules(result):
+    return {v["rule"] for v in result["violations"]}
+
+
+# ---------- weeks and targets ----------
+
+def test_parse_week_returns_sunday():
+    assert core.parse_week("2026-12-24") == PLANNING          # a Thursday -> its Sunday
+    assert core.parse_week("next") == PLANNING
+    assert core.parse_week("2026-12-20") == PLANNING
+
+
+def test_weekend_groups_alternate():
+    assert core.weekend_group(PLANNING) == "A"
+    assert core.weekend_group(NEW_YEAR) == "B"
+    assert core.weekend_group(PLANNING - dt.timedelta(weeks=2)) == "A"
+
+
+def test_targets_by_group_and_employment():
+    staff = core.employee_by_id()
+    assert core.target(staff[1], PLANNING) == 8   # group A, its weekend
+    assert core.target(staff[5], PLANNING) == 2   # group B, off weekend
+    assert core.target(staff[9], PLANNING) == 2   # the student
+    assert core.target(staff[5], NEW_YEAR) == 8
+
+
+def test_week_supply_equals_demand():
+    """42 cells; 4 x 8 + 4 x 2 + 2 = 42: no slack at all."""
+    total = sum(core.target(e, PLANNING) for e in core.employees())
+    assert total == len(core.CELLS) == 42
+
+
+# ---------- names ----------
+
+def test_find_by_first_name():
+    emp, err = core.find_employee("דנה")
+    assert err is None and emp["employee_id"] == 1
+
+
+def test_ambiguous_first_name_asks():
+    emp, err = core.find_employee("יוסי")
+    assert emp is None and err["clarify"] is True
+    assert {c["name"] for c in err["candidates"]} == {"יוסי לוי", "יוסי אברהם"}
+
+
+def test_unknown_name_is_an_error():
+    emp, err = core.find_employee("משה זוכמיר")
+    assert emp is None and "error" in err
+
+
+# ---------- validate: each hard rule ----------
+
+def test_solver_schedule_is_valid(good):
+    assert core.validate(PLANNING, good)["valid"]
+
+
+def test_uncovered_cell(good):
+    del good[("mon", "night", "patrol")]
+    assert rules(core.validate(PLANNING, good)) == {"uncovered"}
+
+
+def test_two_posts_same_shift(good):
+    e = good[("mon", "night", "patrol")]
+    good[("mon", "night", "control")] = e
+    assert "two_posts" in rules(core.validate(PLANNING, good))
+
+
+def test_consecutive_shifts_break_rest(good):
+    e = good[("mon", "evening", "control")]
+    good[("mon", "night", "patrol")] = e        # evening then night: 16 hours in a row
+    assert "rest" in rules(core.validate(PLANNING, good))
+
+
+def test_morning_and_night_same_day_allowed():
+    """Morning (06-14) and night (22-06) on the same day leave 8 hours: allowed."""
+    assign = {("tue", "morning", "control"): 1, ("tue", "night", "control"): 1}
+    assert not [v for v in core.validate(PLANNING, assign)["violations"] if v["rule"] == "rest"]
+
+
+def test_night_then_next_morning_breaks_rest():
+    assign = {("tue", "night", "control"): 1, ("wed", "morning", "control"): 1}
+    assert "rest" in rules(core.validate(PLANNING, assign))
+
+
+def test_saturday_night_to_sunday_morning_across_weeks(good):
+    late = core.worked_last_night_before(PLANNING)
+    assert late, "the previous week has a Saturday night"
+    good[("sun", "morning", "control")] = next(iter(late))
+    assert "rest" in rules(core.validate(PLANNING, good))
+
+
+def test_x_mark_is_respected(good):
+    good[("tue", "morning", "control")] = 4      # Michal marked X on Tuesday morning
+    assert "unavailable" in rules(core.validate(PLANNING, good))
+
+
+def test_too_many_shifts():
+    assign = {(d, "morning", "control"): 9 for d in core.DAYS}   # student, target 2: 7 > 4
+    assert "too_many" in rules(core.validate(PLANNING, assign))
+
+
+def test_soft_rules_are_warnings(good):
+    e5 = core.employee_by_id()[5]                # group B: its off weekend
+    sat = good[("sat", "morning", "patrol")]
+    good[("sat", "morning", "patrol")] = 5
+    check = core.validate(PLANNING, good)
+    warn = {w["rule"] for w in check["warnings"]}
+    assert "weekend_off_group" in warn and e5["weekend_group"] == "B"
+    assert sat != 5
+
+
+# ---------- solver ----------
+
+def test_solver_meets_every_target(good):
+    n = core.counts(good)
+    for e in core.employees():
+        assert n.get(e["employee_id"], 0) == core.target(e, PLANNING)
+
+
+def test_weekend_only_for_group_on_duty(good):
+    group = {e["employee_id"]: e["weekend_group"] for e in core.employees()}
+    assert all(group[e] == "A" for (d, _s, _p), e in good.items() if d in core.WEEKEND_DAYS)
+
+
+def test_solver_is_deterministic(good):
+    again = solver.solve(PLANNING, core.unavailable(PLANNING))["assign"]
+    assert again == good
+
+
+def test_replanning_keeps_most_of_the_base(good):
+    """One person out for one shift: the rest of the week barely moves."""
+    e = good[("mon", "morning", "control")]
+    x = core.unavailable(PLANNING) | {(e, "mon", "morning")}
+    new = solver.solve(PLANNING, x, base=good)["assign"]
+    changed = sum(new[c] != good[c] for c in core.CELLS)
+    assert new[("mon", "morning", "control")] != e
+    assert 1 <= changed <= 8
+
+
+def test_infeasible_week():
+    assert solver.solve(NEW_YEAR, core.unavailable(NEW_YEAR))["status"] == "infeasible"
+
+
+def test_diagnose_finds_the_bottleneck_and_one_release():
+    d = solver.diagnose(NEW_YEAR, core.unavailable(NEW_YEAR))
+    assert [(b["day"], b["shift"], b["missing"]) for b in d["bottlenecks"]] == [("thu", "night", 1)]
+    assert len(d["release"]) == 1 and d["release"][0][1:] == ("thu", "night")
