@@ -124,3 +124,52 @@ def test_execute_pending_publishes():
 
 def test_execute_pending_rejects_read_tools():
     assert "error" in agent.execute_pending({"tool": "get_week", "args": {}})
+
+
+def test_guessed_full_name_is_stopped():
+    """The manager wrote only "יוסי"; the model passed "יוסי לוי" (seen in evaluation run v2).
+    The tool does not run; the model gets both candidates and must ask."""
+    args = {"unavailable": [{"employee": "יוסי לוי", "day": "wed"}]}
+    fake = FakeClient([reply(calls=[tool_call("solve_schedule", args)]), reply("לאיזה יוסי התכוונת?")])
+    r = agent.run_agent(ask("יוסי ביקש חופש ביום רביעי"), client=fake, model="m")
+    result = r["steps"][0]["result"]
+    assert result["clarify"] and {c["name"] for c in result["candidates"]} == {"יוסי לוי", "יוסי אברהם"}
+    assert "draft_id" not in result
+
+
+def test_full_name_the_manager_wrote_runs():
+    for said in ("יוסי לוי ביקש חופש ביום רביעי", "לוי ביקש חופש ביום רביעי"):
+        args = {"unavailable": [{"employee": "יוסי לוי", "day": "wed"}]}
+        fake = FakeClient([reply(calls=[tool_call("solve_schedule", args)]), reply("מוכן")])
+        r = agent.run_agent(ask(said), client=fake, model="m")
+        assert r["steps"][0]["result"]["status"] == "ok"
+
+
+def test_full_name_from_an_earlier_answer_runs():
+    """After the agent asked, the manager's reply "יוסי לוי" is in the conversation."""
+    history = [{"role": "user", "content": "יוסי ביקש חופש ביום רביעי"},
+               {"role": "assistant", "content": "לאיזה יוסי?"}, {"role": "user", "content": "יוסי לוי"}]
+    args = {"unavailable": [{"employee": "יוסי לוי", "day": "wed"}]}
+    fake = FakeClient([reply(calls=[tool_call("solve_schedule", args)]), reply("מוכן")])
+    assert agent.run_agent(history, client=fake, model="m")["steps"][0]["result"]["status"] == "ok"
+
+
+def test_repeated_call_gets_a_note():
+    """Seen in evaluation run v3: the same failing validate_schedule call, 5 times in a row."""
+    call = tool_call("get_week", {"employee": "דנה"})
+    fake = FakeClient([reply(calls=[call]), reply(calls=[call]), reply("זה מה שיש")])
+    r = agent.run_agent(ask("מה עם דנה?"), client=fake, model="m")
+    assert "note" not in r["steps"][0]["result"] and "note" in r["steps"][1]["result"]
+    assert r["answer"] == "זה מה שיש"
+
+
+def test_employee_out_read_from_the_draft_runs():
+    """Seen in evaluation run v3: "put Dana on Saturday morning" -> the model swaps out whoever is
+    there (יוסי לוי, read from the draft). That is not a guess and must not be stopped."""
+    draft = agent.tools.solve_schedule()
+    on = next(r for r in draft["schedule"] if r["employee_id"] == 2)
+    args = {"draft_id": draft["draft_id"], "swaps": [{"day": on["day"], "shift": on["shift"],
+                                                      "employee_in": "דנה", "employee_out": "יוסי לוי"}]}
+    fake = FakeClient([reply(calls=[tool_call("validate_schedule", args)]), reply("בדקתי")])
+    r = agent.run_agent(ask("תשבץ את דנה במקום מי שיש שם"), client=fake, model="m")
+    assert "candidates" not in r["steps"][0]["result"]
