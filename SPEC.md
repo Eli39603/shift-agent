@@ -1,0 +1,69 @@
+# SPEC: shift-scheduling agent
+
+Assignment idea #5 (shift scheduling), adapted to a real workplace: a security company that
+guards a town. The structure and the rules are real; the people and their X's are synthetic.
+
+## User and task
+The shift manager builds next week's schedule from the employees' X sheet, and re-plans it
+whenever something changes (someone is sick, asks for a day off, cannot come). Today this is
+done by hand on a sheet; because the week has no slack at all (see below), every change means
+phone calls and asking people to give up an X.
+
+## The workplace
+- Two posts, staffed 24/7: control room (חמ"ל, `control`) and patrol (סיור, `patrol`).
+  Every employee can work either post.
+- Three shifts a day: morning 06:00-14:00, evening ("צהריים") 14:00-22:00, night 22:00-06:00.
+- A week is Sunday to Saturday: 21 shifts x 2 posts = **42 cells**.
+- 9 employees: 8 full-timers in two weekend groups (A, B) and one student.
+- Weekends (Friday morning to Saturday night) alternate between the groups. In its weekend
+  week a full-timer works **8** shifts (5 Sunday-Thursday + 3 on the weekend); in the other
+  week **2**. The student works **2** a week. 4 x 8 + 4 x 2 + 2 = **42**: supply equals demand.
+- The weekend crew of a group: one pair works Fri morning, Fri night and Sat evening; the
+  other works Fri evening, Sat morning and Sat night (this follows from the rest rule).
+- Each employee may mark up to **5** X's a week (a whole day = 3 X's).
+
+## Rules
+Hard (a schedule that breaks one is never shown):
+1. Every cell is staffed by exactly one employee.
+2. One post per shift per employee.
+3. At least 8 hours rest: never two consecutive shifts, including Saturday night of the
+   previous week followed by Sunday morning. Morning + night on the same day is allowed.
+4. Nobody works a shift they marked X.
+5. At most target + 2 shifts a week.
+
+Soft (the solver's objective, by weight):
+- each employee at their target (10 per shift above or below);
+- weekend shifts only for the group on duty (15 per shift; the student is the usual reserve);
+- nights spread out (2 per night beyond 2 a week);
+- when re-planning: as few changes as possible (3 per shift given to someone else, 1 per post swap).
+
+When the week cannot be staffed, the solver finds the fewest X's to give up (100 each) and the
+agent suggests asking those people.
+
+## Tools (tools.py)
+| Tool | Takes | Returns |
+|---|---|---|
+| `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, 8-week history (shifts, nights, weekend shifts) |
+| `solve_schedule` | week, unavailable[], available[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved), or `infeasible` with bottlenecks and suggestions |
+| `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft |
+| `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms) |
+
+Names: an id, a full name or a first name. An ambiguous or unknown name returns `candidates`
+and the agent asks; it never guesses.
+
+## Data (data/generate.py, seed 42)
+`employees.csv`, `availability.csv` (one row per X), `schedules.csv` (published weeks),
+`meta.json` (the planning week, 20.12.2026). Cases put in on purpose:
+- two employees named Yossi;
+- the planning week can be staffed, but only tightly;
+- the week of 27.12.2026 cannot: on New Year's Eve (Thursday night) only one person is free.
+
+## Correct answer (evaluation)
+The schedule the agent presents is the last draft its tools returned; it passed validation and
+it keeps every change the manager asked for. When there is no schedule, the agent says which
+shift cannot be covered and who could give up an X. Lookups match the data files. Questions
+the data cannot answer (pay, overtime, the future) are declined, without numbers or names.
+
+## Out of scope
+Salaries and overtime pay, holidays as special days, employees' personal preferences.
+Stage 2: a score per shift (night, Friday, Saturday) balanced over time in the objective.

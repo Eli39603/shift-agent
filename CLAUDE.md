@@ -1,0 +1,47 @@
+# CLAUDE.md
+
+## Overview
+AI agent that helps the shift manager of a security company build and re-plan the weekly
+schedule (2 posts x 3 shifts x 7 days). A CP-SAT solver builds every schedule; the model only
+translates the manager's request into tool calls and explains the result.
+Full requirements: `SPEC.md`. Synthetic data. Free LLM tiers only.
+
+## Stack
+- Python 3.11, OR-Tools CP-SAT (solver), Streamlit + Altair (UI), pandas, pytest
+- `openai` SDK as an OpenAI-compatible client: Google Gemini free models by default
+  (`GOOGLE_API_KEY`), OpenRouter free models as the fallback (`OPENROUTER_API_KEY`)
+
+## Code conventions
+- `core.py` is the only place with the domain rules (`validate`). The solver, the tools, the UI
+  and the evaluation all use it; never copy a rule elsewhere.
+- Every agent tool is deterministic and returns a JSON-serializable dict; on failure it returns
+  `{"error": "<message>"}` and never raises.
+- The model never builds or edits a schedule: solve_schedule / validate_schedule do.
+- Days are `sun..sat`, shifts `morning/evening/night`, posts `control/patrol`. Hebrew only in
+  text meant for people.
+- Type hints on every public function.
+
+## Structure
+```
+core.py            # days, shifts, posts, targets, data files, validate()
+solver.py          # CP-SAT model, objective weights, diagnose() for infeasible weeks
+tools.py           # the 4 agent tools + in-memory drafts
+agent.py           # agent loop (max 6 model calls), system prompt, tool schemas, fallback
+app.py             # Streamlit UI: weekly grid, chat, availability, fairness
+data/generate.py   # synthetic data, seed 42
+tests/             # pytest: rules + solver, tools, agent loop (fake model), scorer
+eval/              # questions.json (32), scoring.py, run_eval.py, report.py, results/
+```
+
+## Do / Don't
+- Do read `SPEC.md` before changing a rule; expected values in tests come from the spec.
+- Do keep exactly 4 agent tools.
+- Do run `python data/generate.py` after changing the data generator, then `pytest -q`.
+- Don't write to `data/*.csv` except through `publish_schedule` after UI confirmation.
+- Don't change or delete existing tests to make code pass.
+- Don't commit `.env` or any API key. Don't commit directly to `main`: branch + PR.
+
+## Testing
+- `pytest -q` (no API key needed; each test runs on a private copy of `data/`).
+- Agent answers are measured by the evaluation set:
+  `python eval/run_eval.py --model <id>` (resumable), then `python eval/report.py`.

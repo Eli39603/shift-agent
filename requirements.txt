@@ -1,0 +1,9 @@
+# Exact versions, so the app, the tests and CI run the same environment (Python 3.11).
+pytest==9.2.0
+openai==3.65.0
+python-dotenv==1.2.4
+streamlit==1.68.0
+pandas==3.1.2
+altair==6.3.0
+matplotlib==3.11.2
+ortools==9.15.6755
