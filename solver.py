@@ -84,7 +84,7 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
 
     m.Minimize(sum(cost))
     solver = cp_model.CpSolver()
-    solver.parameters.num_search_workers = 1
+    solver.parameters.num_workers = 1
     solver.parameters.random_seed = 0
     solver.parameters.max_time_in_seconds = TIME_LIMIT
     status = solver.Solve(m)

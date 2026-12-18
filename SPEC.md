@@ -37,8 +37,9 @@ Soft (the solver's objective, by weight):
 - nights spread out (2 per night beyond 2 a week);
 - when re-planning: as few changes as possible (3 per shift given to someone else, 1 per post swap).
 
-When the week cannot be staffed, the solver finds the fewest X's to give up (100 each) and the
-agent suggests asking those people.
+When the week cannot be staffed, the solver finds the fewest X's to give up (100 each). For each
+one, every person who marked that shift and whose X, given up, really fixes the week is listed
+(checked by solving), the one with the most X's that week first.
 
 ## Tools (tools.py)
 | Tool | Takes | Returns |
@@ -46,10 +47,12 @@ agent suggests asking those people.
 | `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, 8-week history (shifts, nights, weekend shifts) |
 | `solve_schedule` | week, unavailable[], available[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved), or `infeasible` with bottlenecks and suggestions |
 | `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft |
-| `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms) |
+| `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms; refused if the week changed since the draft was built) |
 
 Names: an id, a full name or a first name. An ambiguous or unknown name returns `candidates`
-and the agent asks; it never guesses.
+and the agent asks; it never guesses. A full name the manager never wrote, for a first name two
+employees share, is treated as the model's guess: the agent loop returns the candidates instead
+of running the tool.
 
 ## Data (data/generate.py, seed 42)
 `employees.csv`, `availability.csv` (one row per X), `schedules.csv` (published weeks),
