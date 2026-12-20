@@ -174,7 +174,7 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `tools.py` | The four agent tools, the manager's manual move and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
-| `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: X sheet, my shifts, change requests, history), `style.py` (shared look) |
+| `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
 | `tests/` | 107 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
