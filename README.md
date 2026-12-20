@@ -6,6 +6,8 @@
 
 **Live demo:** https://shiftplanner-agent.streamlit.app (free tier: the first load after a quiet period can take a minute)
 
+**Project page:** https://eli39603.github.io/shift-agent/ (demo video, results) · **Report:** [docs/report.pdf](docs/report.pdf)
+
 The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
 Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
 request into tool calls. An OR-Tools CP-SAT solver builds the schedule, every rule is checked
@@ -179,7 +181,9 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
-| `docs/` | Manager guide, availability rules, glossary, screenshot |
+| `docs/` | Landing page (GitHub Pages), report PDF, demo video, manager guide, availability rules, glossary |
+| `report/` | Source of the report (`report.html`, printed to `docs/report.pdf`) |
+| `scripts/` | `record_demo.py`: records the demo video against a local CSV copy of the app |
 | `tests/` | 107 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
