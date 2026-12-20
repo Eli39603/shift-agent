@@ -5,17 +5,22 @@ shifts, weekend groups that alternate); the people and their X's are invented.
 
 - employees.csv     9 employees: 8 full-timers in weekend groups A and B, one student
 - availability.csv  the X's: (employee_id, date, shift) = cannot work that shift
-- schedules.csv     the published schedules of the 8 weeks before the planning week
-- meta.json         the week being planned ("next week")
+- schedules.csv     the published schedules of the 13 weeks (three months) before the planning week
+- meta.json         the week being planned ("next week") and the demo clock (Thursday 10.12.2026, 20:00)
+- accounts.csv      demo login codes for the employee app (synthetic, printed in the README)
+- submissions.csv   who sent their X sheet for a week, and when
+- requests.csv      employees' requests to be let off a published shift (one pending, from Noa)
 
 Cases put in on purpose:
 - two employees named Yossi (the agent must ask which one);
 - the planning week (20.12.2026) can be staffed, but only tightly;
-- the week of 27.12.2026 cannot: on New Year's Eve (Thursday night) only one person is free.
+- the week of 27.12.2026 cannot: on New Year's Eve (Thursday night) only one person is free;
+- Omer has not sent his X sheet for the planning week yet (the manager's dashboard shows it).
 """
 
 import datetime as dt
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -26,9 +31,13 @@ sys.path.insert(0, str(ROOT))
 import core  # noqa: E402
 import solver  # noqa: E402
 
+os.environ.pop("STORAGE", None)   # always writes the local files in data/, never Supabase
+
 SEED = 42
 PLANNING_WEEK = dt.date(2026, 12, 20)
-HISTORY_WEEKS = 8
+DEMO_NOW = "2026-12-10T20:00"   # Thursday evening: X sheets for 20.12 open until Tuesday 15.12 23:59,
+#                                  and every shift of the week of 13.12 is still more than 2 days away
+HISTORY_WEEKS = 13   # three months
 
 EMPLOYEES = [
     (1, "דנה כהן", "full", "A"), (2, "יוסי לוי", "full", "A"), (3, "אבי מזרחי", "full", "A"),
@@ -68,6 +77,33 @@ def x_rows(week: dt.date, marks: dict[int, list]) -> list[dict]:
             for e, slots in marks.items() for d, s in sorted(slots, key=core.SLOT_INDEX.get)]
 
 
+def write_accounts() -> None:
+    """Demo codes 1111, 1222, ... 1999: anyone can try the employee app. Not real security."""
+    core.write_csv("accounts.csv", [{"employee_id": e, "pin": f"1{e}{e}{e}"} for e, *_ in EMPLOYEES],
+                   ["employee_id", "pin"])
+
+
+def write_submissions() -> None:
+    # sent on Wednesday and Thursday, before the demo clock (Thursday 20:00)
+    at = lambda e: f"2026-12-{9 + e % 2}T{8 + e:02d}:00"  # noqa: E731
+    nxt = PLANNING_WEEK + dt.timedelta(weeks=1)
+    rows = [{"employee_id": e, "week": PLANNING_WEEK.isoformat(), "submitted_at": at(e)}
+            for e, *_ in EMPLOYEES if e != 8]
+    rows += [{"employee_id": e, "week": nxt.isoformat(), "submitted_at": at(e)} for e, *_ in EMPLOYEES]
+    core.write_csv("submissions.csv", rows, ["employee_id", "week", "submitted_at"])
+
+
+def write_requests() -> None:
+    """One pending request, so the manager's requests page has something to answer: Noa asks to be
+    let off her first shift of the week of 13.12 that is still more than 2 days away."""
+    week = PLANNING_WEEK - dt.timedelta(weeks=1)
+    now = dt.datetime.fromisoformat(DEMO_NOW)
+    cell = next(c for c, e in sorted(core.published(week).items(), key=lambda kv: core.SLOT_INDEX[kv[0][:2]])
+                if e == 7 and not core.is_locked(week, c[0], c[1], now))
+    core.write_csv("requests.csv", [], core.REQUEST_FIELDS)
+    core.request_change(week, 7, cell, "יש לי בדיקה רפואית שנקבעה לשעה הזו", now=now - dt.timedelta(hours=2))
+
+
 def main() -> None:
     rng = random.Random(SEED)
     core.write_csv("employees.csv",
@@ -75,7 +111,8 @@ def main() -> None:
                    ["employee_id", "name", "employment", "weekend_group"])
     core.write_csv("availability.csv", [], ["employee_id", "date", "shift"])
     core.write_csv("schedules.csv", [], ["date", "shift", "post", "employee_id"])
-    (core.DATA_DIR / "meta.json").write_text(json.dumps({"planning_week": PLANNING_WEEK.isoformat(), "seed": SEED},
+    (core.DATA_DIR / "meta.json").write_text(json.dumps({"planning_week": PLANNING_WEEK.isoformat(), "now": DEMO_NOW,
+                                                         "seed": SEED},
                                                         indent=2) + "\n", encoding="utf-8")
 
     availability, schedules = [], []
@@ -99,6 +136,9 @@ def main() -> None:
     availability += x_rows(PLANNING_WEEK, PLANNING_X)
     availability += x_rows(PLANNING_WEEK + dt.timedelta(weeks=1), NEW_YEAR_X)
     core.write_csv("availability.csv", availability, ["employee_id", "date", "shift"])
+    write_accounts()
+    write_submissions()
+    write_requests()
     print(f"employees: {len(EMPLOYEES)}, X's: {len(availability)}, published shifts: {len(schedules)}")
 
 

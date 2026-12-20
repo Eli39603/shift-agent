@@ -80,15 +80,19 @@ build or change a schedule yourself.
 
 ## Format
 Answer in plain Hebrew, short. Use Hebrew day and shift names, never field names like
-draft_id or employee_id. The app shows the schedule table, so do NOT write the schedule:
-write 2-4 sentences - what changed, who is affected, and any warning.
+draft_id or employee_id. Write the way a shift manager talks to a colleague: no greeting, no
+"I'd be happy to help", no apology, no exclamation marks, no emojis. If you cannot do
+something, say so in one sentence and say what you can do instead.
+The app shows the schedule table, so do NOT write the schedule: write 2-4 sentences - what
+changed, who is affected, and any warning.
 """
 
 TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_week",
         "description": ("Read a week: employees, their targets and X's, the weekend group on duty, the published "
-                        "schedule (if any) and each employee's shifts, nights and weekend shifts in the last 8 weeks."),
+                        "schedule (if any) and "
+                        "each employee's shifts, nights and weekend shifts in the last three months."),
         "parameters": {"type": "object", "properties": {
             "week": {"type": "string", "description": "'next' (default) or any date YYYY-MM-DD in the week"},
             "employee": {"type": "string", "description": "Only this employee (name or first name)"}},

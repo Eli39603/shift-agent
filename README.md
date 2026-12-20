@@ -2,9 +2,11 @@
 
 [![tests](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml)
 
+**Live demo:** https://shiftplanner-agent.streamlit.app (free tier: the first load after a quiet period can take a minute)
+
 The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
 Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
-request into tool calls. An **OR-Tools CP-SAT solver** builds the schedule, every rule is checked
+request into tool calls. An OR-Tools CP-SAT solver builds the schedule, every rule is checked
 in code, and the manager sees what changed. Nothing is published until the manager confirms.
 
 The workplace is real: a security company guarding a town, with a control room and a patrol,
@@ -14,10 +16,10 @@ three shifts a day and alternating weekends. The people and their constraints ar
 
 ## Why this is hard by hand
 
-- 2 posts × 3 shifts × 7 days = **42 cells** a week. 9 employees: 8 full-timers in two weekend
+- 2 posts × 3 shifts × 7 days = 42 cells a week. 9 employees: 8 full-timers in two weekend
   groups, plus a student.
 - A full-timer works 8 shifts in their weekend week and 2 in the other: 4·8 + 4·2 + 2 = 42.
-  **Supply equals demand exactly**, so there is no slack.
+  Supply equals demand exactly, so there is no slack.
 - The rules interact:
   - 8 hours of rest, so no back-to-back shifts, including Saturday night followed by Sunday morning;
   - up to 5 "X" marks per person per week;
@@ -34,20 +36,54 @@ three shifts a day and alternating weekends. The people and their constraints ar
 | "Put Dana instead of Yossi on Sunday morning" | The manual swap is checked against every rule. A valid swap becomes a new draft. |
 | A week that cannot be staffed | The agent says which shift cannot be covered and whom to ask to give up an X. It lists everyone whose X, given up, would really fix the week (each one checked by solving). |
 | "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant. A code guard stops the model from picking one itself. |
-| "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if the week was not changed by someone else in the meantime. |
+| The manager moves someone by hand (Dana from Tuesday evening to Wednesday evening) | The move is kept as it is and the solver re-plans the rest of the week around it: whoever must change to keep every rule (8 hours rest, X's, shift targets) changes, and nobody else. Earlier moves in the same draft stay. The changed shifts are highlighted. |
+| "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if neither the week nor anyone's X's changed in the meantime. |
+
+**Nothing changes without the manager.** Every schedule the agent builds or changes comes back
+as a proposal under its answer, with the changed shifts listed and a preview. The schedule at the
+top of the page changes only when the manager clicks "approve" ("cancel" leaves it as it was), and
+the next request starts from the proposal still waiting, or from the approved schedule. Publishing
+to the employees is a second, separate confirmation.
+
+**Change requests.** An employee can ask, from the phone, to be let off one of their published
+shifts, until 2 days before it (with an optional reason). The request lands on the manager's
+"change requests" page. "Who would replace?" runs the solver on the published week with that shift
+taken away (as few changes as possible, every rule kept) and shows the result; the manager then
+approves and publishes it, or rejects with a note. The employee's app checks every 10 seconds and
+shows the answer as a pop-up and a banner until they tap "הבנתי".
+
+**History.** Both apps have a history tab with every week already worked, as it was published.
+The manager sees the board, the per-employee view and a summary of the week (shifts against target,
+nights, weekend shifts). The employee sees their own shifts highlighted on the board, and a count
+of their shifts and nights over the whole period.
+
+**Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
+phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
+with your own shifts highlighted. The X's go straight to the manager's availability page, which
+shows who has sent their sheet and who hasn't.
+
+**The weekly cycle.** Employees send and change their X's until Tuesday 23:59; on Wednesday the
+manager publishes next week's schedule. After Tuesday, or once the week is published, X's can only
+be changed through the manager. The synthetic data is set in December 2026, so the demo runs at a
+fixed time, Thursday 10.12.2026 20:00 (`now` in `data/meta.json`; `DEMO_NOW` overrides it).
+A shift in the schedule can be changed until 2 days (48 hours) before it starts. After that it is
+locked: re-planning keeps it as it is, a move or swap into it is refused, and a draft whose changed
+shift became locked in the meantime cannot be published. Locked shifts are greyed out.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    M[Shift manager] -->|Hebrew request| UI[Streamlit app<br/>app.py]
+    E[Employee · phone] -->|X sheet| EU[Employee app<br/>ui/employee.py]
+    EU --> D
+    M[Shift manager] -->|Hebrew request| UI[Manager app<br/>ui/manager.py]
     UI --> A[Agent loop<br/>agent.py]
     A <-->|tool calls| LLM[(LLM<br/>Gemini · OpenRouter)]
     A --> T[4 tools<br/>tools.py]
     T --> S[CP-SAT solver<br/>solver.py]
     T --> C[Rules: validate<br/>core.py]
     S --> C
-    T --> D[(CSV data<br/>data/)]
+    T --> D[(Data: CSV locally<br/>Supabase on the live app)]
     UI -->|confirm ✅| P[publish_schedule]
     P --> D
 ```
@@ -79,9 +115,12 @@ the data and the drafts the tools built ([eval/README.md](eval/README.md)).
 | Model | Development set (R = 32) | Held-out set (R = 12, run once) | Model calls per question |
 |---|---|---|---|
 | gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
-| gemini-3.5-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
+| gemini-3.5-flash-lite | 30/32 · Wilson 95% [0.80, 0.98] | 12/12 · [0.76, 1.00] | 1.9 |
 
-On this task the two models cannot be told apart: both intervals overlap almost entirely. The
+On this task the two models cannot be told apart: the intervals overlap almost entirely. Both
+sets were run again after the history grew to three months (v6); 3.5-flash-lite missed two
+development questions it had passed before (details in [eval/README.md](eval/README.md)), so
+3.1-flash-lite stays the default. The
 choice between them is cost and availability, and 3.1-flash-lite is the default. A full run of the
 development set takes about 61 calls against a free quota of 500 a day.
 
@@ -100,6 +139,10 @@ copy .env.example .env                               # then add a free GOOGLE_AP
 streamlit run app.py
 ```
 
+Demo login codes (synthetic): manager `0000` (or `MANAGER_PIN` in the environment); employees
+`1111` (Dana), `1222` (Yossi Levi) and so on up to `1999` (Tomer). They are a demo switch between
+the two apps, not real authentication.
+
 Tests (no API key needed) and the evaluation:
 
 ```bash
@@ -109,28 +152,42 @@ python eval/run_eval.py --model gemini-3.1-flash-lite --set heldout
 python eval/report.py                                            # results.md + wilson.png
 ```
 
-`python data/generate.py` recreates the synthetic data (seed 42).
+`python data/generate.py` recreates the synthetic data (seed 42): 9 employees and the three
+months of published schedules before the planning week.
+
+Data storage. Locally everything is in the CSV files in `data/`. The live app keeps the three
+tables that change while it runs (`availability`: the X's, `submissions`, `schedules`) in
+Supabase, so X's that employees send and published schedules survive a restart. To set it up:
+run `supabase/schema.sql` in the project's SQL editor, put `STORAGE=supabase`, `SUPABASE_URL`
+and `SUPABASE_KEY` (the secret key) in `.env` or in Streamlit Secrets, and copy the synthetic
+data with `python supabase/seed.py` (run it again to reset the demo). A write replaces only the
+rows it owns, such as one employee's X's for one week, so two employees who send at the same
+time do not overwrite each other. Tests and the evaluation always use the local CSV files.
 
 ## Repository
 
 | Path | Contents |
 |---|---|
 | `core.py` | Domain constants, data access, `validate()`: every rule |
+| `storage.py` | CSV or Supabase backend for the tables that change at run time |
 | `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
-| `tools.py` | The four agent tools and the draft store |
+| `tools.py` | The four agent tools, the manager's manual move and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
-| `app.py` | Streamlit UI (Hebrew, right to left) |
-| `data/` | Synthetic employees, X marks and 8 published weeks |
-| `tests/` | 79 tests: rules and solver, tools, agent loop with a fake model, scorer |
+| `app.py` | Login, then the manager app or the employee app |
+| `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: X sheet, my shifts, change requests, history), `style.py` (shared look) |
+| `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
+| `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
+| `tests/` | 107 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 
 ## Limitations
 
-- Drafts live in process memory, and on Streamlit Community Cloud the CSV files are reset when the
-  app restarts. A real deployment needs a database.
+- Drafts live in process memory: a restart drops a draft that was not published yet. X's,
+  submissions and published schedules are kept in Supabase.
+- The 4-digit codes are a demo switch, not real logins.
 - The rules are those of one workplace. Holidays and personal preferences are out of scope.
-- Fairness over time (nights and weekends over the last 8 weeks) is shown, but the solver does not
+- Fairness over time (nights and weekends over the last three months) is shown, but the solver does not
   yet balance it. That is the next step.
 
 Course project: LLMs and AI agents, Ariel University, 2026–27.

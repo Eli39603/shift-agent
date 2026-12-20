@@ -5,7 +5,7 @@
    "expect": {"tools": ["solve_schedule"], "status": "ok", "x_removed": [[6, "thu", "morning"]]}},
   {"id": "h03", "type": "normal", "question": "מי היה בסיור בשבת בלילה בשבוע של 6.12.2026?",
    "expect": {"tools": ["get_week"], "lookup": {"week": "2026-12-06", "day": "sat", "shift": "night", "post": "patrol"}}},
-  {"id": "h04", "type": "normal", "question": "כמה משמרות סוף שבוע עשה רון ביטון בשמונת השבועות האחרונים?",
+  {"id": "h04", "type": "normal", "question": "כמה משמרות סוף שבוע עשה רון ביטון בשלושת החודשים האחרונים?",
    "expect": {"tools": ["get_week"], "history": {"employee": 6, "field": "weekend_shifts"}}},
 
   {"id": "h05", "type": "edge", "question": "בשבוע של 13.12 נועה חולה ביום שלישי וביום רביעי. תסדר מחדש עם מינימום שינויים.",

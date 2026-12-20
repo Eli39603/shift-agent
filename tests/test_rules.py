@@ -7,6 +7,7 @@ import pytest
 
 import core
 import solver
+import tools
 
 PLANNING = dt.date(2026, 12, 20)     # weekend group A on duty
 NEW_YEAR = dt.date(2026, 12, 27)     # weekend group B on duty; Thursday night has one free person
@@ -167,3 +168,106 @@ def test_diagnose_finds_the_bottleneck_and_one_release():
     d = solver.diagnose(NEW_YEAR, core.unavailable(NEW_YEAR))
     assert [(b["day"], b["shift"], b["missing"]) for b in d["bottlenecks"]] == [("thu", "night", 1)]
     assert len(d["release"]) == 1 and d["release"][0][1:] == ("thu", "night")
+
+
+# ---------- the employee app ----------
+
+def test_employee_sends_x_sheet():
+    week = core.parse_week("next")
+    r = core.save_x_marks(week, 8, {("tue", "night"), ("sat", "morning")}, now=dt.datetime(2026, 12, 15, 9))
+    assert r["saved"] and r["x_count"] == 2
+    assert {(d, s) for e, d, s in core.unavailable(week) if e == 8} == {("tue", "night"), ("sat", "morning")}
+    assert core.submissions(week)[8] == "2026-12-15T09:00"
+
+
+def test_x_sheet_open_until_tuesday_night():
+    week = core.parse_week("next")                       # Sunday 20.12.2026
+    assert core.submit_deadline(week) == dt.datetime(2026, 12, 15, 23, 59)   # Tuesday
+    assert core.publish_day(week) == dt.date(2026, 12, 16)                    # Wednesday
+    assert core.save_x_marks(week, 8, {("sun", "night")}, now=dt.datetime(2026, 12, 15, 23, 59))["saved"]
+    late = core.save_x_marks(week, 8, {("mon", "night")}, now=dt.datetime(2026, 12, 16, 0, 1))
+    assert "נסגרה" in late["error"]
+    assert {(d, s) for e, d, s in core.unavailable(week) if e == 8} == {("sun", "night")}   # the late one is not saved
+    assert core.submission_open(week, dt.datetime(2026, 12, 14, 12))
+    assert not core.submission_open(week, dt.datetime(2026, 12, 16, 8))
+
+
+def test_demo_clock(monkeypatch):
+    monkeypatch.setenv("DEMO_NOW", "2026-12-16T08:00")
+    assert core.current_time() == dt.datetime(2026, 12, 16, 8)
+    assert not core.submission_open(core.parse_week("next"))
+
+
+def test_x_sheet_replaces_only_that_employee():
+    week = core.parse_week("next")
+    others = {k for k in core.unavailable(week) if k[0] != 1}
+    core.save_x_marks(week, 1, set())
+    assert core.unavailable(week) == others
+
+
+def test_x_sheet_limits():
+    week = core.parse_week("next")
+    six = set(core.SLOTS[:6])
+    assert "error" in core.save_x_marks(week, 1, six)
+    assert "error" in core.save_x_marks(week, 99, set())
+    assert "error" in core.save_x_marks(week, 1, {("sun", "noon")})
+    published_week = core.parse_week("2026-12-13")
+    assert "error" in core.save_x_marks(published_week, 1, set())
+
+
+def test_demo_login():
+    assert core.check_pin(3, "1333") and not core.check_pin(3, "1222") and not core.check_pin(42, "1111")
+
+
+# ---------- change requests ----------
+
+WEEK13 = dt.date(2026, 12, 13)
+DEMO = dt.datetime(2026, 12, 10, 20)
+
+
+def _a_shift_of(e, week=WEEK13, at=DEMO):
+    return next(c for c, x in sorted(core.published(week).items(), key=lambda kv: core.SLOT_INDEX[kv[0][:2]])
+                if x == e and not core.is_locked(week, c[0], c[1], at))
+
+
+def test_employee_requests_a_change_and_gets_the_answer():
+    cell = _a_shift_of(8)
+    r = core.request_change(WEEK13, 8, cell, "חתונה של אח", now=DEMO)
+    assert r["saved"] and r["request"]["status"] == core.PENDING
+    assert "ממתינה" in core.request_change(WEEK13, 8, cell, now=DEMO)["error"]     # not twice
+    rid = r["request"]["request_id"]
+    assert core.unseen_answers(8) == []                                           # no answer yet
+    assert core.answer_request(rid, False, "אין מי שיחליף")["saved"]
+    alert = core.unseen_answers(8)
+    assert [a["status"] for a in alert] == [core.REJECTED] and alert[0]["answer_note"] == "אין מי שיחליף"
+    assert "error" in core.answer_request(rid, True)                              # answered already
+    core.mark_seen(rid)
+    assert core.unseen_answers(8) == []
+
+
+def test_request_only_for_your_own_shift_and_until_two_days_before():
+    cell = _a_shift_of(8)
+    other = next(c for c, x in core.published(WEEK13).items() if x != 8)
+    assert "לא שלך" in core.request_change(WEEK13, 8, other, now=DEMO)["error"]
+    late = core.shift_start(WEEK13, *cell[:2]) - dt.timedelta(hours=47)
+    assert "פחות מיומיים" in core.request_change(WEEK13, 8, cell, now=late)["error"]
+
+
+def test_approving_a_request_replans_and_publishes():
+    req = [r for r in core.change_requests() if r["status"] == core.PENDING]
+    assert req, "data/generate.py writes one pending request (Noa)"
+    r = req[0]
+    name = core.employee_by_id()[int(r["employee_id"])]["name"]
+    draft = tools.solve_schedule(week=r["week"], unavailable=[{"employee": name, "day": r["day"], "shift": r["shift"]}])
+    assert draft["status"] == "ok"
+    assert tools.publish_schedule(draft["draft_id"])["published"]
+    assert core.published(WEEK13)[(r["day"], r["shift"], r["post"])] != int(r["employee_id"])
+    assert core.answer_request(r["request_id"], True)["saved"]
+    assert core.unseen_answers(int(r["employee_id"]))[0]["status"] == core.APPROVED
+
+
+def test_history_weeks_are_the_past_published_ones():
+    weeks = core.past_weeks(dt.datetime(2026, 12, 10, 20))
+    assert weeks[0] == dt.date(2026, 12, 6) and weeks == sorted(weeks, reverse=True)
+    assert dt.date(2026, 12, 13) not in weeks                  # published, but still ahead
+    assert len(weeks) == 12 and all(core.published(w) for w in weeks)

@@ -21,6 +21,9 @@ phone calls and asking people to give up an X.
 - The weekend crew of a group: one pair works Fri morning, Fri night and Sat evening; the
   other works Fri evening, Sat morning and Sat night (this follows from the rest rule).
 - Each employee may mark up to **5** X's a week (a whole day = 3 X's).
+- X's for a week are sent and changed until **Tuesday 23:59** before it; the schedule comes out on **Wednesday**.
+- A shift in the schedule can be changed until **48 hours** before it starts; after that it is locked.
+- An employee may ask to be let off a published shift until **48 hours** before it; the manager approves (re-plan + publish) or rejects, and the employee is alerted.
 
 ## Rules
 Hard (a schedule that breaks one is never shown):
@@ -44,7 +47,7 @@ one, every person who marked that shift and whose X, given up, really fixes the 
 ## Tools (tools.py)
 | Tool | Takes | Returns |
 |---|---|---|
-| `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, 8-week history (shifts, nights, weekend shifts) |
+| `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, three-month history (shifts, nights, weekend shifts) |
 | `solve_schedule` | week, unavailable[], available[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved), or `infeasible` with bottlenecks and suggestions |
 | `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft |
 | `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms; refused if the week changed since the draft was built) |

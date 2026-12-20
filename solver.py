@@ -30,10 +30,13 @@ NIGHTS_OK = 2
 TIME_LIMIT = 10.0
 
 
-def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = False) -> dict:
+def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = False,
+          pins: dict | None = None, blocked: set | None = None) -> dict:
     """Return {"status": "ok" | "infeasible", "assign": {(day, shift, post): id}, "released": [...]}.
     `base` is a published schedule to stay close to. With relax=True the X's become soft
-    (each one given up costs W_RELEASE), which is how `diagnose` finds the fewest to release."""
+    (each one given up costs W_RELEASE), which is how `diagnose` finds the fewest to release.
+    The manager's own moves are hard: `pins` {(day, shift, post): id} must stay as they are, and
+    `blocked` {(id, day, shift)} must not work that shift (without becoming an X)."""
     staff = core.employees()
     ids = [e["employee_id"] for e in staff]
     group = core.weekend_group(week)
@@ -49,6 +52,12 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
             work[e, (d, s)] = w
     for c in core.CELLS:
         m.AddExactlyOne(x[e, c] for e in ids)
+    for c, e in (pins or {}).items():
+        if e in ids:
+            m.Add(x[e, c] == 1)
+    for e, d, s in blocked or ():
+        if e in ids:
+            m.Add(work[e, (d, s)] == 0)
 
     cost, released = [], []
     for emp in staff:
