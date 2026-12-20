@@ -270,12 +270,15 @@ def home_page() -> None:
     check = core.validate(week, assign, x_set) if assign else None
     group = core.weekend_group(week)
     members = ", ".join(e["name"].split()[0] for e in core.employees() if e["weekend_group"] == group)
-    tiles([("סוף שבוע בתורנות", f"קבוצה {group}"), ("משבצות מאוישות", f"{len(assign)}/42",
-           "good" if len(assign) == 42 else "warn"), ("סימוני X", len(x_set)),
-           ("חריגות מכללים", len(check["violations"]) if check else "-",
-            "good" if check and check["valid"] else "bad" if check else ""),
-           ("אזהרות", len(check["warnings"]) if check else "-",
-            "good" if check and not check["warnings"] else "warn" if check else "")])
+    staff = core.employees()
+    sent = sum(e["employee_id"] in core.submissions(week) for e in staff)
+    pending = sum(r["status"] == core.PENDING for r in core.change_requests())
+    items = [("סוף שבוע בתורנות", f"קבוצה {group}"),
+             ("הגישו X'ים", f"{sent}/{len(staff)}", "good" if sent == len(staff) else "warn"),
+             ("בקשות שינוי ממתינות", pending, "warn" if pending else "good")]
+    if check and not check["valid"]:     # only when there is something to fix
+        items.append(("חריגות מכללים", len(check["violations"]), "bad"))
+    tiles(items)
     st.caption(f"בסוף השבוע הזה עובדים: {members}")
 
     if st.session_state.infeasible and core.parse_week(st.session_state.infeasible["week_start"]) == week:
