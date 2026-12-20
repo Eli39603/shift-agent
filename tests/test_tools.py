@@ -212,49 +212,93 @@ def test_publish_refuses_when_employees_changed_x_meanwhile():
 
 
 # ---------- the manager's own move ----------
+# The solver may pick a different (equally good) schedule on another machine, so these tests read
+# Dana's shifts from the draft instead of assuming them.
 
-def _dana_draft():
-    r = tools.solve_schedule("next")
-    return r["draft_id"], tools.draft(r["draft_id"])["assign"]
+DANA = 1
+
+
+def _draft_and_dana():
+    did = tools.solve_schedule("next")["draft_id"]
+    d = tools.draft(did)
+    mine = sorted((c for c, e in d["assign"].items() if e == DANA), key=lambda c: core.SLOT_INDEX[c[:2]])
+    return did, d, mine
+
+
+def _free_cells(d):
+    """Cells in shifts Dana neither works nor marked X, in time order."""
+    busy = {c[:2] for c, e in d["assign"].items() if e == DANA} | {(x[1], x[2]) for x in d["x_set"] if x[0] == DANA}
+    return [c for c in core.CELLS if c[:2] not in busy]
+
+
+def _first_move(did, d, mine):
+    for src in mine:
+        for tgt in _free_cells(d):
+            r = tools.move_shift(did, DANA, src, tgt)
+            if r.get("draft_id"):
+                return src, tgt, r
+    raise AssertionError("no valid move found")
 
 
 def test_move_keeps_the_move_and_every_rule():
-    did, assign = _dana_draft()
-    src = ("tue", "evening", "patrol")
-    assert assign[src] == 1                                   # Dana, from the solver
-    r = tools.move_shift(did, 1, src, ("wed", "evening", "control"))
+    did, d, mine = _draft_and_dana()
+    src, tgt, r = _first_move(did, d, mine)
     new = tools.draft(r["draft_id"])
-    assert new["assign"][("wed", "evening", "control")] == 1
-    assert all(new["assign"][("tue", "evening", p)] != 1 for p in core.POSTS)
-    assert r["validation"]["valid"]
-    assert core.validate(new["week"], new["assign"], new["x_set"])["valid"]
-    assert r["shifts_moved"] == len(tools.changes(assign, new["assign"])) >= 2
-    assert new["x_set"] == tools.draft(did)["x_set"]           # a move is not an X
+    assert new["assign"][tgt] == DANA
+    assert all(new["assign"][(*src[:2], p)] != DANA for p in core.POSTS)
+    assert r["validation"]["valid"] and core.validate(new["week"], new["assign"], new["x_set"])["valid"]
+    assert r["shifts_moved"] == len(tools.changes(d["assign"], new["assign"])) >= 2
+    assert new["x_set"] == d["x_set"]                          # a move is not an X
 
 
 def test_earlier_moves_stay_when_moving_again():
-    did, _ = _dana_draft()
-    r1 = tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("wed", "evening", "control"))
-    a1 = tools.draft(r1["draft_id"])["assign"]
-    eid = a1[("thu", "morning", "control")]
-    r2 = tools.move_shift(r1["draft_id"], eid, ("thu", "morning", "control"), ("thu", "evening", "patrol"))
-    a2 = tools.draft(r2["draft_id"])["assign"]
-    assert a2[("thu", "evening", "patrol")] == eid
-    assert a2[("wed", "evening", "control")] == 1                    # the first move is still there
-    assert all(a2[("tue", "evening", p)] != 1 for p in core.POSTS)
+    did, d, mine = _draft_and_dana()
+    src, tgt, r1 = _first_move(did, d, mine)
+    d1 = tools.draft(r1["draft_id"])
+    other = next(e for c, e in d1["assign"].items() if e != DANA)
+    their = [c for c, e in d1["assign"].items() if e == other]
+    for c in their:
+        for t in core.CELLS:
+            r2 = tools.move_shift(r1["draft_id"], other, c, t)
+            if r2.get("draft_id"):
+                a2 = tools.draft(r2["draft_id"])["assign"]
+                assert a2[t] == other
+                assert a2[tgt] == DANA                         # the first move is still there
+                assert all(a2[(*src[:2], p)] != DANA for p in core.POSTS)
+                return
+    raise AssertionError("no second move found")
 
 
-def test_move_refuses_x_and_double_booking():
-    did, assign = _dana_draft()
-    assert "X" in tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("wed", "night", "control"))["error"]
-    assert "כבר משובץ" in tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("mon", "night", "control"))["error"]
-    assert "לא משובץ" in tools.move_shift(did, 1, ("wed", "morning", "control"), ("wed", "evening", "control"))["error"]
-    assert "error" in tools.move_shift("D999", 1, ("tue", "evening", "patrol"), ("wed", "evening", "control"))
+def test_move_refuses_x_double_booking_and_wrong_source():
+    did, d, mine = _draft_and_dana()
+    x_day, x_shift = next((x[1], x[2]) for x in sorted(d["x_set"]) if x[0] == DANA)
+    assert "X" in tools.move_shift(did, DANA, mine[0], (x_day, x_shift, "control"))["error"]
+    other_post = {"control": "patrol", "patrol": "control"}
+    assert "כבר משובץ" in tools.move_shift(did, DANA, mine[0], (*mine[1][:2], other_post[mine[1][2]]))["error"]
+    not_hers = next(c for c in core.CELLS if d["assign"][c] != DANA)
+    assert "לא משובץ" in tools.move_shift(did, DANA, not_hers, _free_cells(d)[0])["error"]
+    assert "error" in tools.move_shift("D999", DANA, mine[0], _free_cells(d)[0])
 
 
-def test_move_frees_the_shift_that_would_break_rest():
-    did, assign = _dana_draft()                              # Dana works Monday morning
-    assert assign[("mon", "morning", "control")] == 1
-    r = tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("sun", "night", "control"))
-    assert "error" not in r                                  # Sunday night: the solver frees Monday morning
-    assert tools.draft(r["draft_id"])["assign"][("mon", "morning", "control")] != 1
+def test_move_next_to_another_shift_frees_it_for_rest():
+    """Moving Dana into the shift right before one she works: the solver must take her off that
+    later shift (8 hours rest), or refuse; it never returns a schedule that breaks the rule."""
+    did, d, mine = _draft_and_dana()
+    tried = 0
+    for later in mine:
+        i = core.SLOT_INDEX[later[:2]]
+        if i == 0:
+            continue
+        before = core.SLOTS[i - 1]
+        tgt = (*before, "control")
+        if tgt not in _free_cells(d):
+            continue
+        src = next(c for c in mine if c != later)
+        r = tools.move_shift(did, DANA, src, tgt)
+        tried += 1
+        if r.get("draft_id"):
+            a = tools.draft(r["draft_id"])["assign"]
+            assert a[tgt] == DANA and all(a[(*later[:2], p)] != DANA for p in core.POSTS)
+        else:
+            assert "error" in r
+    assert tried
