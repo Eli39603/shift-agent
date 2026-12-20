@@ -144,6 +144,45 @@ def show_check(check: dict) -> None:
         st.warning(w["text"])
 
 
+def change_table(changes: list[dict]) -> None:
+    st.dataframe(pd.DataFrame([{"יום": core.DAY_HE[c["day"]], "משמרת": core.SHIFT_HE[c["shift"]],
+                                "עמדה": core.POST_HE[c["post"]], "לפני": c["before"] or "-",
+                                "אחרי": c["after"] or "-"} for c in changes]),
+                 hide_index=True, use_container_width=True)
+
+
+def move_panel(d: dict) -> None:
+    """The manager moves someone by hand; the solver re-plans the rest of the week around it."""
+    with st.expander("שינוי ידני: להזיז עובד למשמרת אחרת", expanded=bool(st.session_state.get("move_result"))):
+        st.caption("בוחרים עובד, את המשמרת שלו ולאן להזיז. ההזזה נשמרת כמו שהיא, ושאר הסידור "
+                   "מתעדכן לבד לפי הכללים, עם כמה שפחות שינויים. הזזות קודמות בטיוטה נשארות.")
+        staff = core.employee_by_id()
+        working = sorted({e for e in d["assign"].values()})
+        eid = st.selectbox("עובד", working, format_func=lambda e: staff[e]["name"], key="mv_emp")
+        mine = sorted((c for c, e in d["assign"].items() if e == eid), key=lambda c: core.SLOT_INDEX[c[:2]])
+        label = lambda c: f"{core.DAY_HE[c[0]]} {core.SHIFT_HE[c[1]]} ({core.POST_HE[c[2]]})"  # noqa: E731
+        src = st.selectbox("מהמשמרת", mine, format_func=label, key=f"mv_from_{eid}")
+        c1, c2, c3 = st.columns(3)
+        day = c1.selectbox("ליום", core.DAYS, format_func=core.DAY_HE.get, key="mv_day")
+        shift = c2.selectbox("משמרת", core.SHIFTS, format_func=core.SHIFT_HE.get, key="mv_shift")
+        post = c3.selectbox("עמדה", core.POSTS, format_func=core.POST_HE.get, key="mv_post")
+        if st.button("הזזה ועדכון הסידור", icon=":material/swap_horiz:", use_container_width=True):
+            r = tools.move_shift(st.session_state.draft_id, eid, src, (day, shift, post))
+            st.session_state.move_result = r
+            if r.get("draft_id"):
+                st.session_state.draft_id = r["draft_id"]
+                st.session_state.changed = changed_cells(r["changes_vs_draft"])
+            st.rerun()
+        r = st.session_state.get("move_result")
+        if r:
+            if r.get("error"):
+                st.error(r["error"])
+            else:
+                others = r["shifts_moved"]
+                st.success(f'{r["note"]}. הסידור עודכן ({others} משבצות השתנו), וכל הכללים נשמרים.')
+                change_table(r["changes_vs_draft"])
+
+
 def show_infeasible(r: dict) -> None:
     st.error("אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים.")
     st.dataframe(pd.DataFrame([{"משמרת": b["text"], "פנויים": ", ".join(b["available"]) or "אף אחד"}
@@ -169,10 +208,7 @@ def render_steps(steps: list[dict]) -> None:
         changes = r.get("changes_vs_draft") or r.get("changes_vs_published") or r.get("changes")
         if changes and r.get("draft_id"):
             st.caption("שינויים בסידור:")
-            st.dataframe(pd.DataFrame([{"יום": core.DAY_HE[c["day"]], "משמרת": core.SHIFT_HE[c["shift"]],
-                                        "עמדה": core.POST_HE[c["post"]], "לפני": c["before"] or "-",
-                                        "אחרי": c["after"] or "-"} for c in changes]),
-                         hide_index=True, use_container_width=True)
+            change_table(changes)
 
 
 def render_message(m: dict, msg_index: int) -> None:
@@ -192,7 +228,7 @@ def adopt_draft(steps: list[dict]) -> None:
             st.session_state.draft_id = r["draft_id"]
             st.session_state.changed = changed_cells(r.get("changes_vs_draft") or r.get("changes_vs_published")
                                                      or r.get("changes"))
-            st.session_state.infeasible = None
+            st.session_state.infeasible, st.session_state.move_result = None, None
             st.session_state.goto_week = tools.draft(r["draft_id"])["week"]
             return
         if r.get("status") == "infeasible":
@@ -244,6 +280,8 @@ def home_page() -> None:
         with by_employee:
             st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
         show_check(check)
+        if d:
+            move_panel(d)
     else:
         st.info("עוד אין סידור לשבוע הזה. אפשר לבנות אותו בכפתור למטה, או לבקש בצ'אט.")
 
@@ -252,7 +290,7 @@ def home_page() -> None:
         r = tools.solve_schedule(week=week.isoformat())
         if r.get("draft_id"):
             st.session_state.draft_id, st.session_state.infeasible = r["draft_id"], None
-            st.session_state.changed = set()
+            st.session_state.changed, st.session_state.move_result = set(), None
         else:
             st.session_state.infeasible = r if r.get("status") == "infeasible" else None
         st.rerun()

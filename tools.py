@@ -102,12 +102,14 @@ def _marks(items, x_set: set, add: bool) -> tuple[list[str], dict | None]:
     return done, None
 
 
-def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict) -> str:
+def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict,
+           pins: dict | None = None, blocked: set | None = None) -> str:
     draft_id = f"D{next(_ids)}"
     while len(_DRAFTS) >= MAX_DRAFTS:
         _DRAFTS.pop(next(iter(_DRAFTS)))
     _DRAFTS[draft_id] = {"week": week, "assign": dict(assign), "x_set": set(x_set), "notes": list(notes),
-                         "published_before": base, "x_file_before": core.unavailable(week)}
+                         "published_before": base, "x_file_before": core.unavailable(week),
+                         "pins": dict(pins or {}), "blocked": set(blocked or ())}
     return draft_id
 
 
@@ -176,14 +178,17 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
 
     pub = core.published(w)
     base = base_draft["assign"] if base_draft else (pub if keep_published else {})
-    result = solver.solve(w, x_set, base=base or None)
+    pins = base_draft["pins"] if base_draft else {}
+    blocked = base_draft["blocked"] if base_draft else set()
+    pins = {c: e for c, e in pins.items() if (e, *c[:2]) not in x_set}   # a new X beats an old move
+    result = solver.solve(w, x_set, base=base or None, pins=pins, blocked=blocked)
     if result["status"] != "ok":
         return _infeasible(w, x_set, notes)
 
     check = core.validate(w, result["assign"], x_set)
     if not check["valid"]:   # never show a schedule that breaks a rule
         return {"error": "הפותר החזיר סידור שלא עבר בדיקה", "violations": check["violations"]}
-    new_id = _draft(w, result["assign"], x_set, notes, pub)
+    new_id = _draft(w, result["assign"], x_set, notes, pub, pins, blocked)
     vs_draft = changes(base_draft["assign"], result["assign"]) if base_draft else None
     moved = vs_draft if base_draft else changes(pub, result["assign"]) if pub else None
     out = {"status": "ok", "draft_id": new_id, "week_start": w.isoformat(),
@@ -228,6 +233,52 @@ def _infeasible(w: dt.date, x_set: set, notes: list[str]) -> dict:
                             for b in diag["bottlenecks"]],
             "suggestions": suggestions,
             "message": "אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים."}
+
+
+# ---------- the manager's own move (UI) ----------
+
+def move_shift(draft_id: str, employee_id: int, from_cell: tuple[str, str, str],
+               to_cell: tuple[str, str, str]) -> dict:
+    """The manager moves an employee by hand, e.g. Dana from Tuesday evening to Monday night.
+    The move is kept as it is, and the solver re-plans the rest of the week around it with as few
+    other changes as possible and every rule kept. Earlier moves in this draft stay in place.
+    Returns a new draft, or an error that says why the move cannot be made."""
+    d0 = _DRAFTS.get(draft_id)
+    if d0 is None:
+        return {"error": f"לא נמצאה טיוטה {draft_id}"}
+    staff = core.employee_by_id()
+    if employee_id not in staff:
+        return {"error": f"אין עובד עם מספר {employee_id}"}
+    if from_cell not in core.CELLS or to_cell not in core.CELLS:
+        return {"error": "משמרת לא תקינה"}
+    w, assign, x_set = d0["week"], d0["assign"], d0["x_set"]
+    name = staff[employee_id]["name"]
+    if assign.get(from_cell) != employee_id:
+        return {"error": f"{name} לא משובץ ב{_label(*from_cell)}"}
+    if from_cell == to_cell:
+        return {"error": "זו אותה משמרת"}
+    already = next((c for c, e in assign.items() if e == employee_id and c[:2] == to_cell[:2]), None)
+    if already and already != from_cell:
+        return {"error": f"{name} כבר משובץ ב{_label(*already)}"}
+    if (employee_id, *to_cell[:2]) in x_set:
+        return {"error": f"ל{name} יש X ב{_label(*to_cell[:2])}. אפשר להוריד את ה-X בצ'אט ואז להזיז."}
+    pins = {c: e for c, e in d0["pins"].items() if c not in (from_cell, to_cell)}
+    pins[to_cell] = employee_id
+    blocked = {b for b in d0["blocked"] if b != (employee_id, *to_cell[:2])}
+    if from_cell[:2] != to_cell[:2]:          # same shift, other post: no need to block the shift
+        blocked.add((employee_id, *from_cell[:2]))
+    result = solver.solve(w, x_set, base=assign, pins=pins, blocked=blocked)
+    if result["status"] != "ok":
+        return {"error": f"אי אפשר להזיז את {name} ל{_label(*to_cell)} בלי לשבור כלל "
+                         "(מנוחה של 8 שעות, X'ים, או מכסת משמרות). המהלכים הקודמים נשארו."}
+    check = core.validate(w, result["assign"], x_set)
+    if not check["valid"]:
+        return {"error": "הפותר החזיר סידור שלא עבר בדיקה", "violations": check["violations"]}
+    note = f"הזזה ידנית: {name} מ{_label(*from_cell)} ל{_label(*to_cell)}"
+    new_id = _draft(w, result["assign"], x_set, d0["notes"] + [note], d0["published_before"], pins, blocked)
+    moved = changes(assign, result["assign"])
+    return {"status": "ok", "draft_id": new_id, "changes_vs_draft": moved, "shifts_moved": len(moved),
+            "note": note, "validation": check}
 
 
 # ---------- tool 3: validate ----------

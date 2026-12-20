@@ -16,7 +16,7 @@
 - **Interval:** Wilson 95%. `report.py` writes `results.md`, `wilson.png` and the budget line R·M vs N_day.
 
 ## Iterations
-Each run's raw results are kept: `results/v1` … `results/v4`, and the current run in `results/`.
+Each run's raw results are kept: `results/v1` … `results/v5` (held-out: `results/heldout/v5`), and the current run in `results/`.
 
 | Run | Change before the run | 3.1-flash-lite | 3.5-flash-lite | What failed |
 |---|---|---|---|---|
@@ -24,7 +24,8 @@ Each run's raw results are kept: `results/v1` … `results/v4`, and the current 
 | v2 | Prompt: pass names exactly as written, never complete a first name | 32/32 | 31/32 | 3.5 still completed the name (c05). A prompt rule alone is not enough. |
 | v3 | Code: `agent._guessed_name` stops a tool call that uses a full name the manager never wrote for a shared first name, and returns the candidates | 31/32 | 31/32 | 3.1: the same failing call repeated until the step limit (e05). 3.5: the new guard also stopped a correct swap, because `employee_out` is read from the draft, not from the manager. |
 | v4 | Code: a repeated identical call gets a "do not repeat" note; the guard ignores `employee_out` | 32/32 | 32/32 | none |
-| v5 | Prompt, wording only: answer like a shift manager talking to a colleague (no greeting, apology, exclamation marks or emojis) | **32/32** | **32/32** | none |
+| v5 | Prompt, wording only: answer like a shift manager talking to a colleague (no greeting, apology, exclamation marks or emojis) | 32/32 | 32/32 | none |
+| v6 | Data, not the agent: the history grew from 8 weeks to three months (13), and the history questions say "three months". Both sets run again. | **32/32** | **30/32** | 3.5 only. e05: asked to put Dana on Friday night and Saturday morning (back to back), it said she had an X there instead of naming the rest rule. c04: "שבץ אותי למשמרת" got "you don't work here" instead of a question back. Not fixed: no new rule was added for one model's two misses, to keep the held-out set honest. |
 
 Every fix is general: a rule about names, or a loop guard. None is specific to a question. Each one
 has a unit test in `tests/test_agent.py`.

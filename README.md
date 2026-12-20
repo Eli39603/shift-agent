@@ -36,6 +36,7 @@ three shifts a day and alternating weekends. The people and their constraints ar
 | "Put Dana instead of Yossi on Sunday morning" | The manual swap is checked against every rule. A valid swap becomes a new draft. |
 | A week that cannot be staffed | The agent says which shift cannot be covered and whom to ask to give up an X. It lists everyone whose X, given up, would really fix the week (each one checked by solving). |
 | "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant. A code guard stops the model from picking one itself. |
+| The manager moves someone by hand (Dana from Tuesday evening to Wednesday evening) | The move is kept as it is and the solver re-plans the rest of the week around it: whoever must change to keep every rule (8 hours rest, X's, shift targets) changes, and nobody else. Earlier moves in the same draft stay. The changed shifts are highlighted. |
 | "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if neither the week nor anyone's X's changed in the meantime. |
 
 **Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
@@ -92,10 +93,13 @@ the data and the drafts the tools built ([eval/README.md](eval/README.md)).
 
 | Model | Development set (R = 32) | Held-out set (R = 12, run once) | Model calls per question |
 |---|---|---|---|
-| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
-| gemini-3.5-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 2.0 |
+| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
+| gemini-3.5-flash-lite | 30/32 · Wilson 95% [0.80, 0.98] | 12/12 · [0.76, 1.00] | 1.9 |
 
-On this task the two models cannot be told apart: both intervals overlap almost entirely. The
+On this task the two models cannot be told apart: the intervals overlap almost entirely. Both
+sets were run again after the history grew to three months (v6); 3.5-flash-lite missed two
+development questions it had passed before (details in [eval/README.md](eval/README.md)), so
+3.1-flash-lite stays the default. The
 choice between them is cost and availability, and 3.1-flash-lite is the default. A full run of the
 development set takes about 61 calls against a free quota of 500 a day.
 
@@ -146,13 +150,13 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `core.py` | Domain constants, data access, `validate()`: every rule |
 | `storage.py` | CSV or Supabase backend for the tables that change at run time |
 | `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
-| `tools.py` | The four agent tools and the draft store |
+| `tools.py` | The four agent tools, the manager's manual move and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
 | `ui/` | `manager.py` (schedule, chat, X sheets, fairness), `employee.py` (phone: X sheet, my shifts), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet |
 | `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
-| `tests/` | 93 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
+| `tests/` | 99 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 

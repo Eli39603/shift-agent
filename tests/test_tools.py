@@ -209,3 +209,52 @@ def test_publish_refuses_when_employees_changed_x_meanwhile():
     d = tools.solve_schedule()
     core.save_x_marks(core.parse_week("next"), 8, {("sat", "night")})
     assert "X" in tools.publish_schedule(d["draft_id"])["error"]
+
+
+# ---------- the manager's own move ----------
+
+def _dana_draft():
+    r = tools.solve_schedule("next")
+    return r["draft_id"], tools.draft(r["draft_id"])["assign"]
+
+
+def test_move_keeps_the_move_and_every_rule():
+    did, assign = _dana_draft()
+    src = ("tue", "evening", "patrol")
+    assert assign[src] == 1                                   # Dana, from the solver
+    r = tools.move_shift(did, 1, src, ("wed", "evening", "control"))
+    new = tools.draft(r["draft_id"])
+    assert new["assign"][("wed", "evening", "control")] == 1
+    assert all(new["assign"][("tue", "evening", p)] != 1 for p in core.POSTS)
+    assert r["validation"]["valid"]
+    assert core.validate(new["week"], new["assign"], new["x_set"])["valid"]
+    assert r["shifts_moved"] == len(tools.changes(assign, new["assign"])) >= 2
+    assert new["x_set"] == tools.draft(did)["x_set"]           # a move is not an X
+
+
+def test_earlier_moves_stay_when_moving_again():
+    did, _ = _dana_draft()
+    r1 = tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("wed", "evening", "control"))
+    a1 = tools.draft(r1["draft_id"])["assign"]
+    eid = a1[("thu", "morning", "control")]
+    r2 = tools.move_shift(r1["draft_id"], eid, ("thu", "morning", "control"), ("thu", "evening", "patrol"))
+    a2 = tools.draft(r2["draft_id"])["assign"]
+    assert a2[("thu", "evening", "patrol")] == eid
+    assert a2[("wed", "evening", "control")] == 1                    # the first move is still there
+    assert all(a2[("tue", "evening", p)] != 1 for p in core.POSTS)
+
+
+def test_move_refuses_x_and_double_booking():
+    did, assign = _dana_draft()
+    assert "X" in tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("wed", "night", "control"))["error"]
+    assert "כבר משובץ" in tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("mon", "night", "control"))["error"]
+    assert "לא משובץ" in tools.move_shift(did, 1, ("wed", "morning", "control"), ("wed", "evening", "control"))["error"]
+    assert "error" in tools.move_shift("D999", 1, ("tue", "evening", "patrol"), ("wed", "evening", "control"))
+
+
+def test_move_frees_the_shift_that_would_break_rest():
+    did, assign = _dana_draft()                              # Dana works Monday morning
+    assert assign[("mon", "morning", "control")] == 1
+    r = tools.move_shift(did, 1, ("tue", "evening", "patrol"), ("sun", "night", "control"))
+    assert "error" not in r                                  # Sunday night: the solver frees Monday morning
+    assert tools.draft(r["draft_id"])["assign"][("mon", "morning", "control")] != 1
