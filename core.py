@@ -204,6 +204,17 @@ def published(week: dt.date) -> dict[tuple[str, str, str], int]:
     return out
 
 
+def published_weeks() -> list[dt.date]:
+    """Every week that has a published schedule, oldest first."""
+    return sorted({parse_week(r["date"]) for r in read_csv("schedules.csv")})
+
+
+def past_weeks(at: dt.datetime | None = None) -> list[dt.date]:
+    """Published weeks up to and including the current one, newest first (the history tab)."""
+    this_week = parse_week((at or current_time()).date())
+    return [w for w in reversed(published_weeks()) if w <= this_week]
+
+
 def check_pin(employee_id: int, pin: str) -> bool:
     """Demo login for the employee app (data/accounts.csv). Not real authentication."""
     return any(int(r["employee_id"]) == employee_id and r["pin"] == str(pin).strip()

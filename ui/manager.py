@@ -23,9 +23,10 @@ EXAMPLES = [
     "תבנה את השבוע של 27.12.",
     "מי עשה הכי הרבה לילות בשלושת החודשים האחרונים?",
 ]
-HOME, AVAIL, REQ, FAIR = "home", "avail", "req", "fair"
+HOME, AVAIL, REQ, HIST, FAIR = "home", "avail", "req", "hist", "fair"
 NAV = [(HOME, "סידור השבוע", ":material/calendar_month:"), (AVAIL, "זמינות (X)", ":material/event_busy:"),
-       (REQ, "בקשות שינוי", ":material/inbox:"), (FAIR, "הוגנות לאורך זמן", ":material/balance:")]
+       (REQ, "בקשות שינוי", ":material/inbox:"), (HIST, "היסטוריה", ":material/history:"),
+       (FAIR, "הוגנות לאורך זמן", ":material/balance:")]
 
 
 # ---------- state ----------
@@ -509,6 +510,40 @@ def requests_page() -> None:
             hide_index=True, use_container_width=True)
 
 
+def week_stats(week: dt.date, assign: dict) -> pd.DataFrame:
+    """Per employee in one week: shifts, nights, weekend shifts, against their target."""
+    rows = []
+    for e in core.employees():
+        mine = [c for c, x in assign.items() if x == e["employee_id"]]
+        rows.append({"עובד": e["name"], "משמרות": len(mine), "יעד": core.target(e, week),
+                     "לילות": sum(c[1] == "night" for c in mine),
+                     "סוף שבוע": sum(core.is_weekend(c[0]) for c in mine)})
+    return pd.DataFrame(rows)
+
+
+def history_page() -> None:
+    """The weeks already worked, as they were published, newest first."""
+    weeks = core.past_weeks()
+    page_header("היסטוריה", f"הסידורים שפורסמו ב-{len(weeks)} השבועות האחרונים")
+    if not weeks:
+        st.info("עוד אין שבועות קודמים.")
+        return
+    week = st.selectbox("שבוע", weeks, format_func=week_label, key="hist_week")
+    assign = core.published(week)
+    x_set = core.unavailable(week)
+    tiles([("סוף שבוע בתורנות", f"קבוצה {core.weekend_group(week)}"), ("משבצות", f"{len(assign)}/42"),
+           ("סימוני X", len(x_set))])
+    by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד"])
+    with by_post:
+        st.markdown(board_html(week, assign), unsafe_allow_html=True)
+    with by_employee:
+        st.markdown(grid_html(week, assign, x_set), unsafe_allow_html=True)
+    st.markdown('<div class="section">סיכום השבוע</div>', unsafe_allow_html=True)
+    st.dataframe(week_stats(week, assign), hide_index=True, use_container_width=True)
+    st.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
+                       icon=":material/download:")
+
+
 def run(logout) -> None:
     _init_state()
     _sidebar(logout)
@@ -516,6 +551,8 @@ def run(logout) -> None:
         availability_page()
     elif st.session_state.page == REQ:
         requests_page()
+    elif st.session_state.page == HIST:
+        history_page()
     elif st.session_state.page == FAIR:
         fairness_page()
     else:

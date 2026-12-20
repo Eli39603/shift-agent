@@ -264,3 +264,10 @@ def test_approving_a_request_replans_and_publishes():
     assert core.published(WEEK13)[(r["day"], r["shift"], r["post"])] != int(r["employee_id"])
     assert core.answer_request(r["request_id"], True)["saved"]
     assert core.unseen_answers(int(r["employee_id"]))[0]["status"] == core.APPROVED
+
+
+def test_history_weeks_are_the_past_published_ones():
+    weeks = core.past_weeks(dt.datetime(2026, 12, 10, 20))
+    assert weeks[0] == dt.date(2026, 12, 6) and weeks == sorted(weeks, reverse=True)
+    assert dt.date(2026, 12, 13) not in weeks                  # published, but still ahead
+    assert len(weeks) == 12 and all(core.published(w) for w in weeks)

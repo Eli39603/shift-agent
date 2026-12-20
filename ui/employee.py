@@ -138,9 +138,35 @@ def _answer_text(r: dict) -> str:
             + (" הסידור עודכן." if ok else ""))
 
 
+def _history(emp: dict) -> None:
+    """My past weeks: which shifts I worked, and the whole board of that week."""
+    eid = emp["employee_id"]
+    weeks = core.past_weeks()
+    if not weeks:
+        st.info("עוד אין שבועות קודמים.")
+        return
+    worked = {w: sorted((c for c, e in core.published(w).items() if e == eid), key=lambda c: core.SLOT_INDEX[c[:2]])
+              for w in weeks}
+    total = sum(len(v) for v in worked.values())
+    nights = sum(c[1] == "night" for v in worked.values() for c in v)
+    st.caption(f"ב-{len(weeks)} השבועות האחרונים: {total} משמרות, מתוכן {nights} לילות.")
+    week = st.selectbox("שבוע", weeks, format_func=week_label, key="emp_hist_week")
+    mine = worked[week]
+    if mine:
+        st.markdown(f"**המשמרות שלך ({len(mine)}):** " + " · ".join(
+            f"{core.DAY_HE[d]} {core.SHIFT_HE[s]} ({core.POST_HE[p]})" for d, s, p in mine))
+    else:
+        st.caption("לא עבדת בשבוע הזה.")
+    st.markdown(board_html(week, core.published(week), me=eid), unsafe_allow_html=True)
+
+
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
     _alerts(emp["employee_id"])
-    _x_sheet(emp, core.parse_week("next"))
-    _my_schedule(emp, today or core.current_time().date())
+    now_tab, history_tab = st.tabs(["השבוע", "היסטוריה"])
+    with now_tab:
+        _x_sheet(emp, core.parse_week("next"))
+        _my_schedule(emp, today or core.current_time().date())
+    with history_tab:
+        _history(emp)
     logout()
