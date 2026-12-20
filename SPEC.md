@@ -23,6 +23,7 @@ phone calls and asking people to give up an X.
 - Each employee may mark up to **5** X's a week (a whole day = 3 X's).
 - X's for a week are sent and changed until **Tuesday 23:59** before it; the schedule comes out on **Wednesday**.
 - A shift in the schedule can be changed until **48 hours** before it starts; after that it is locked.
+- An employee may ask to be let off a published shift until **48 hours** before it; the manager approves (re-plan + publish) or rejects, and the employee is alerted.
 
 ## Rules
 Hard (a schedule that breaks one is never shown):

@@ -1,5 +1,5 @@
 -- ShiftPlanner tables in Supabase (run once in the project's SQL editor).
--- Same columns as data/availability.csv, data/submissions.csv and data/schedules.csv.
+-- Same columns as data/availability.csv, submissions.csv, schedules.csv and requests.csv.
 -- Row Level Security is on with no policies: only the server-side secret key
 -- (Streamlit Secrets, never in git) can read or write.
 
@@ -25,9 +25,25 @@ create table if not exists schedules (         -- published schedules, one row p
   primary key (date, shift, post)
 );
 
+create table if not exists requests (          -- an employee asks to be let off a published shift
+  request_id  text primary key,
+  week        date    not null,
+  employee_id integer not null,
+  day         text    not null,
+  shift       text    not null check (shift in ('morning', 'evening', 'night')),
+  post        text    not null check (post in ('control', 'patrol')),
+  reason      text,
+  status      text    not null check (status in ('pending', 'approved', 'rejected')),
+  created_at  text    not null,
+  answered_at text,
+  answer_note text,
+  seen        text    not null default '0'          -- '1' once the employee saw the answer
+);
+
 alter table availability enable row level security;
 alter table submissions  enable row level security;
 alter table schedules    enable row level security;
+alter table requests     enable row level security;
 
 -- Only the server-side secret key (service_role) gets API access; anon and authenticated get none.
-grant select, insert, delete on availability, submissions, schedules to service_role;
+grant select, insert, delete on availability, submissions, schedules, requests to service_role;

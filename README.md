@@ -45,6 +45,13 @@ top of the page changes only when the manager clicks "approve" ("cancel" leaves 
 the next request starts from the proposal still waiting, or from the approved schedule. Publishing
 to the employees is a second, separate confirmation.
 
+**Change requests.** An employee can ask, from the phone, to be let off one of their published
+shifts, until 2 days before it (with an optional reason). The request lands on the manager's
+"change requests" page. "Who would replace?" runs the solver on the published week with that shift
+taken away (as few changes as possible, every rule kept) and shows the result; the manager then
+approves and publishes it, or rejects with a note. The employee's app checks every 10 seconds and
+shows the answer as a pop-up and a banner until they tap "הבנתי".
+
 **Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
 phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
 with your own shifts highlighted. The X's go straight to the manager's availability page, which
@@ -163,9 +170,9 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
 | `ui/` | `manager.py` (schedule, chat, X sheets, fairness), `employee.py` (phone: X sheet, my shifts), `style.py` (shared look) |
-| `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet |
+| `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
-| `tests/` | 99 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
+| `tests/` | 106 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 

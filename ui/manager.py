@@ -23,9 +23,9 @@ EXAMPLES = [
     "תבנה את השבוע של 27.12.",
     "מי עשה הכי הרבה לילות בשלושת החודשים האחרונים?",
 ]
-HOME, AVAIL, FAIR = "home", "avail", "fair"
+HOME, AVAIL, REQ, FAIR = "home", "avail", "req", "fair"
 NAV = [(HOME, "סידור השבוע", ":material/calendar_month:"), (AVAIL, "זמינות (X)", ":material/event_busy:"),
-       (FAIR, "הוגנות לאורך זמן", ":material/balance:")]
+       (REQ, "בקשות שינוי", ":material/inbox:"), (FAIR, "הוגנות לאורך זמן", ":material/balance:")]
 
 
 # ---------- state ----------
@@ -68,7 +68,10 @@ def _sidebar(logout) -> None:
                     "{background: var(--teal-light) !important; color: var(--teal-dark) !important; "
                     "font-weight: 700 !important;}"
                     "</style>", unsafe_allow_html=True)
+        waiting = sum(r["status"] == core.PENDING for r in core.change_requests())
         for page, label, icon in NAV:
+            if page == REQ and waiting:
+                label = f"{label} ({waiting})"
             if st.button(label, key=f"nav_{page}", icon=icon, type="tertiary", use_container_width=True):
                 st.session_state.page = page
                 st.rerun()
@@ -442,11 +445,77 @@ def fairness_page() -> None:
     st.caption("כרגע זה רק מוצג. בשלב הבא הפותר יאזן לילות וסופי שבוע לאורך זמן.")
 
 
+def requests_page() -> None:
+    """Employees' requests to be let off a published shift. The manager checks who would replace
+    them (the solver, as few changes as possible), then approves and publishes, or rejects. The
+    employee gets the answer as an alert in their app."""
+    page_header("בקשות שינוי מעובדים", "עובד יכול לבקש שינוי במשמרת עד יומיים לפניה")
+    staff = core.employee_by_id()
+    reqs = core.change_requests()
+    pending = [r for r in reqs if r["status"] == core.PENDING]
+    if not pending:
+        st.info("אין בקשות שממתינות לתשובה.")
+    previews = st.session_state.setdefault("req_preview", {})
+    for r in pending:
+        rid, week = r["request_id"], core.parse_week(r["week"])
+        name = staff[int(r["employee_id"])]["name"]
+        when = f"{core.DAY_HE[r['day']]} {core.day_date(week, r['day']):%d.%m} {core.SHIFT_HE[r['shift']]}"
+        with st.container(border=True):
+            st.markdown(f"**{name}** מבקש/ת להשתחרר מ**{when}** ({core.POST_HE[r['post']]})")
+            st.caption((f"סיבה: {r['reason']} · " if r["reason"] else "")
+                       + f"נשלחה {dt.datetime.fromisoformat(r['created_at']):%d.%m %H:%M}")
+            locked = core.is_locked(week, r["day"], r["shift"])
+            if locked:
+                st.warning("המשמרת מתחילה בעוד פחות מיומיים, אז אי אפשר לשנות אותה בסידור. "
+                           "אפשר לדחות, או לסגור את זה בטלפון.")
+            note = st.text_input("הערה לעובד (לא חובה)", key=f"note_{rid}", max_chars=200)
+            c1, c2, c3 = st.columns(3)
+            if not locked and c1.button("מי יחליף?", key=f"check_{rid}", use_container_width=True):
+                previews[rid] = tools.solve_schedule(week=r["week"], unavailable=[
+                    {"employee": name, "day": r["day"], "shift": r["shift"]}])
+            if c3.button("דחייה", key=f"reject_{rid}", icon=":material/close:", use_container_width=True):
+                core.answer_request(rid, False, note)
+                previews.pop(rid, None)
+                st.toast(f"הבקשה של {name} נדחתה. {name.split()[0]} יקבל/תקבל התראה.")
+                st.rerun()
+            pv = previews.get(rid)
+            if pv and pv.get("draft_id"):
+                st.caption("ככה ישתנה הסידור (כל הכללים נשמרים, כמה שפחות שינויים):")
+                change_table(pv["changes_vs_published"])
+                if c2.button("אישור ופרסום", key=f"approve_{rid}", icon=":material/check:", type="primary",
+                             use_container_width=True):
+                    out = tools.publish_schedule(pv["draft_id"], note=f"בקשת שינוי של {name}")
+                    if out.get("published"):
+                        core.answer_request(rid, True, note)
+                        previews.pop(rid, None)
+                        if st.session_state.week == week:
+                            st.session_state.draft_id = None
+                        st.toast(f"אושר ופורסם. {name.split()[0]} יקבל/תקבל התראה.", icon="✅")
+                        st.rerun()
+                    st.error(f'הפרסום נכשל: {out.get("error", "שגיאה")}')
+            elif pv and pv.get("status") == "infeasible":
+                show_infeasible(pv)
+            elif pv and pv.get("error"):
+                st.error(pv["error"])
+    done = [r for r in reqs if r["status"] != core.PENDING]
+    if done:
+        st.markdown('<div class="section">בקשות שנענו</div>', unsafe_allow_html=True)
+        st.dataframe(pd.DataFrame([{
+            "עובד": staff[int(r["employee_id"])]["name"],
+            "משמרת": f"{core.DAY_HE[r['day']]} {core.day_date(core.parse_week(r['week']), r['day']):%d.%m} "
+                     f"{core.SHIFT_HE[r['shift']]}",
+            "תשובה": core.STATUS_HE[r["status"]], "הערה": r["answer_note"],
+            "העובד ראה": "כן" if r["seen"] == "1" else "עוד לא"} for r in done]),
+            hide_index=True, use_container_width=True)
+
+
 def run(logout) -> None:
     _init_state()
     _sidebar(logout)
     if st.session_state.page == AVAIL:
         availability_page()
+    elif st.session_state.page == REQ:
+        requests_page()
     elif st.session_state.page == FAIR:
         fairness_page()
     else:

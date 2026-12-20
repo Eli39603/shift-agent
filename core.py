@@ -259,6 +259,74 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
     return {"saved": True, "x_count": len(marks), "submitted_at": stamp}
 
 
+# ---------- change requests: an employee asks to be let off a published shift ----------
+
+REQUEST_FIELDS = ["request_id", "week", "employee_id", "day", "shift", "post", "reason", "status",
+                  "created_at", "answered_at", "answer_note", "seen"]
+PENDING, APPROVED, REJECTED = "pending", "approved", "rejected"
+STATUS_HE = {PENDING: "ממתינה לתשובה", APPROVED: "אושרה", REJECTED: "נדחתה"}
+
+
+def change_requests(week: dt.date | None = None, employee_id: int | None = None) -> list[dict]:
+    """Change requests, newest first; optionally of one week and/or one employee."""
+    rows = [r for r in read_csv("requests.csv")
+            if (week is None or r["week"] == week.isoformat())
+            and (employee_id is None or int(r["employee_id"]) == employee_id)]
+    return sorted(rows, key=lambda r: r["created_at"], reverse=True)
+
+
+def _save_request(row: dict) -> None:
+    rows = [r for r in read_csv("requests.csv") if r["request_id"] != row["request_id"]] + [row]
+    write_csv("requests.csv", rows, REQUEST_FIELDS, scope={"request_id": row["request_id"]})
+
+
+def request_change(week: dt.date, employee_id: int, cell: tuple[str, str, str], reason: str = "",
+                   now: dt.datetime | None = None) -> dict:
+    """An employee asks to be let off one of their published shifts. Open until 2 days before the
+    shift; after that it goes by phone. The manager answers in the dashboard."""
+    when = now or current_time()
+    if published(week).get(cell) != employee_id:
+        return {"error": "המשמרת הזו לא שלך בסידור שפורסם"}
+    if is_locked(week, cell[0], cell[1], when):
+        return {"error": "פחות מיומיים עד המשמרת. בקשה כזו כבר לא שולחים באפליקציה: צריך להתקשר למנהל המשמרות."}
+    if any(r["status"] == PENDING and (r["day"], r["shift"]) == cell[:2]
+           for r in change_requests(week, employee_id)):
+        return {"error": "כבר שלחת בקשה על המשמרת הזו, והיא ממתינה לתשובה"}
+    row = {"request_id": f"R{employee_id}-{week:%m%d}-{cell[0]}-{cell[1]}-{when:%d%H%M%S}",
+           "week": week.isoformat(), "employee_id": employee_id, "day": cell[0], "shift": cell[1], "post": cell[2],
+           "reason": str(reason).strip()[:200], "status": PENDING,
+           "created_at": when.isoformat(timespec="seconds"), "answered_at": "", "answer_note": "", "seen": "0"}
+    try:
+        _save_request(row)
+    except storage.StorageError:
+        return {"error": "הבקשה לא נשלחה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
+    return {"saved": True, "request": row}
+
+
+def answer_request(request_id: str, approved: bool, note: str = "", now: dt.datetime | None = None) -> dict:
+    """The manager's answer. The employee sees it as an alert the next time the app checks."""
+    row = next((r for r in read_csv("requests.csv") if r["request_id"] == request_id), None)
+    if row is None:
+        return {"error": "הבקשה לא נמצאה"}
+    if row["status"] != PENDING:
+        return {"error": "כבר ענית על הבקשה הזו"}
+    row = {**row, "status": APPROVED if approved else REJECTED, "answer_note": str(note).strip()[:200],
+           "answered_at": (now or current_time()).isoformat(timespec="seconds"), "seen": "0"}
+    _save_request(row)
+    return {"saved": True, "request": row}
+
+
+def unseen_answers(employee_id: int) -> list[dict]:
+    """Answers the employee has not acknowledged yet (the alert)."""
+    return [r for r in change_requests(employee_id=employee_id) if r["status"] != PENDING and r["seen"] != "1"]
+
+
+def mark_seen(request_id: str) -> None:
+    row = next((r for r in read_csv("requests.csv") if r["request_id"] == request_id), None)
+    if row and row["seen"] != "1":
+        _save_request({**row, "seen": "1"})
+
+
 def worked_last_night_before(week: dt.date) -> set[int]:
     """Who worked Saturday night of the previous week: they cannot start Sunday morning."""
     prev = published(week - dt.timedelta(days=7))

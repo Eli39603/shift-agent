@@ -19,7 +19,7 @@ class FakeSupabase:
     Integers come back as JSON numbers, as from Postgres."""
 
     def __init__(self):
-        self.tables = {"availability": [], "submissions": [], "schedules": []}
+        self.tables = {"availability": [], "submissions": [], "schedules": [], "requests": []}
         self.calls = []
 
     def request(self, method, path, body=None):
@@ -74,6 +74,7 @@ def test_csv_is_the_default():
 
 def test_only_runtime_tables_go_remote(remote):
     assert storage.is_remote("availability.csv") and storage.is_remote("schedules.csv")
+    assert storage.is_remote("requests.csv")
     assert not storage.is_remote("employees.csv") and not storage.is_remote("accounts.csv")
 
 

@@ -9,6 +9,7 @@ shifts, weekend groups that alternate); the people and their X's are invented.
 - meta.json         the week being planned ("next week") and the demo clock (Thursday 10.12.2026, 20:00)
 - accounts.csv      demo login codes for the employee app (synthetic, printed in the README)
 - submissions.csv   who sent their X sheet for a week, and when
+- requests.csv      employees' requests to be let off a published shift (one pending, from Noa)
 
 Cases put in on purpose:
 - two employees named Yossi (the agent must ask which one);
@@ -92,6 +93,17 @@ def write_submissions() -> None:
     core.write_csv("submissions.csv", rows, ["employee_id", "week", "submitted_at"])
 
 
+def write_requests() -> None:
+    """One pending request, so the manager's requests page has something to answer: Noa asks to be
+    let off her first shift of the week of 13.12 that is still more than 2 days away."""
+    week = PLANNING_WEEK - dt.timedelta(weeks=1)
+    now = dt.datetime.fromisoformat(DEMO_NOW)
+    cell = next(c for c, e in sorted(core.published(week).items(), key=lambda kv: core.SLOT_INDEX[kv[0][:2]])
+                if e == 7 and not core.is_locked(week, c[0], c[1], now))
+    core.write_csv("requests.csv", [], core.REQUEST_FIELDS)
+    core.request_change(week, 7, cell, "יש לי בדיקה רפואית שנקבעה לשעה הזו", now=now - dt.timedelta(hours=2))
+
+
 def main() -> None:
     rng = random.Random(SEED)
     core.write_csv("employees.csv",
@@ -126,6 +138,7 @@ def main() -> None:
     core.write_csv("availability.csv", availability, ["employee_id", "date", "shift"])
     write_accounts()
     write_submissions()
+    write_requests()
     print(f"employees: {len(EMPLOYEES)}, X's: {len(availability)}, published shifts: {len(schedules)}")
 
 

@@ -1,0 +1,2 @@
+request_id,week,employee_id,day,shift,post,reason,status,created_at,answered_at,answer_note,seen
+R7-1213-mon-evening-10180000,2026-12-13,7,mon,evening,patrol,יש לי בדיקה רפואית שנקבעה לשעה הזו,pending,2026-12-10T18:00:00,,,0

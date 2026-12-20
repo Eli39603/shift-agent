@@ -77,10 +77,70 @@ def _my_schedule(emp: dict, today: dt.date) -> None:
     else:
         st.caption("אין לך משמרות בשבוע הזה.")
     st.markdown(board_html(shown, assign, me=eid), unsafe_allow_html=True)
+    if mine:
+        _change_request(emp, shown, mine)
+
+
+def _cell_label(r: dict) -> str:
+    return f"{core.DAY_HE[r['day']]} {core.SHIFT_HE[r['shift']]} ({core.POST_HE[r['post']]})"
+
+
+def _change_request(emp: dict, week: dt.date, mine: list) -> None:
+    """Ask the manager to be let off one of your shifts, until 2 days before it."""
+    eid = emp["employee_id"]
+    st.markdown('<div class="section">בקשה לשינוי במשמרת</div>', unsafe_allow_html=True)
+    open_cells = [c for c in mine if not core.is_locked(week, c[0], c[1])]
+    if open_cells:
+        label = lambda c: f"{core.DAY_HE[c[0]]} {core.day_date(week, c[0]):%d.%m} {core.SHIFT_HE[c[1]]} ({core.POST_HE[c[2]]})"  # noqa: E731,E501
+        cell = st.selectbox("איזו משמרת", open_cells, format_func=label, key=f"rq_cell_{week}")
+        reason = st.text_input("סיבה (לא חובה)", max_chars=200, key=f"rq_reason_{week}",
+                               placeholder="למשל: תור לרופא")
+        if st.button("שליחת בקשה למנהל", icon=":material/outgoing_mail:", use_container_width=True):
+            r = core.request_change(week, eid, cell, reason)
+            if r.get("saved"):
+                st.toast("הבקשה נשלחה למנהל המשמרות. התשובה תופיע כאן.", icon="📨")
+                st.rerun()
+            st.error(r["error"])
+    st.caption(f"אפשר לבקש שינוי עד יומיים לפני המשמרת (כרגע: משמרות מ{core.lock_text()} והלאה). "
+               "אחרי זה מתקשרים למנהל.")
+    mine_req = core.change_requests(week, eid)
+    if mine_req:
+        st.dataframe([{"משמרת": _cell_label(r), "סטטוס": core.STATUS_HE[r["status"]],
+                       "הערת המנהל": r["answer_note"]} for r in mine_req], hide_index=True, use_container_width=True)
+
+
+@st.fragment(run_every="10s")
+def _alerts(eid: int) -> None:
+    """The manager's answers, checked every 10 seconds while the app is open. A new answer reloads
+    the page (so the schedule below is current) and pops up once; a banner stays until the employee
+    taps "הבנתי"."""
+    for text, icon in st.session_state.pop("toasts", []):
+        st.toast(text, icon=icon)
+    shown = st.session_state.setdefault("alerted", set())
+    answers = core.unseen_answers(eid)
+    new = [r for r in answers if r["request_id"] not in shown]
+    if new:
+        shown.update(r["request_id"] for r in new)
+        st.session_state.toasts = [(_answer_text(r), "✅" if r["status"] == core.APPROVED else "❌") for r in new]
+        st.rerun(scope="app")
+    for r in answers:
+        c1, c2 = st.columns([5, 1], vertical_alignment="center")
+        (c1.success if r["status"] == core.APPROVED else c1.error)(_answer_text(r))
+        if c2.button("הבנתי", key=f"seen_{r['request_id']}"):
+            core.mark_seen(r["request_id"])
+            st.rerun(scope="app")
+
+
+def _answer_text(r: dict) -> str:
+    ok = r["status"] == core.APPROVED
+    return (f"הבקשה שלך על {_cell_label(r)} {'אושרה' if ok else 'נדחתה'}"
+            + (f": {r['answer_note']}" if r["answer_note"] else ".")
+            + (" הסידור עודכן." if ok else ""))
 
 
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
+    _alerts(emp["employee_id"])
     _x_sheet(emp, core.parse_week("next"))
     _my_schedule(emp, today or core.current_time().date())
     logout()

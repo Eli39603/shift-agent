@@ -2,8 +2,8 @@
 
 Default: the CSV files in data/ (tests, evaluation and data/generate.py always use them).
 With STORAGE=supabase plus SUPABASE_URL and SUPABASE_KEY (the live app, from Streamlit
-Secrets), the three tables that change while the app runs - availability (the X's),
-submissions and schedules - are read from and written to Supabase, so an employee's X's and a
+Secrets), the tables that change while the app runs - availability (the X's), submissions,
+schedules and the employees' change requests - are read from and written to Supabase, so an employee's X's and a
 published schedule survive app restarts. employees.csv and accounts.csv never change at run
 time and stay in the repo.
 
@@ -32,6 +32,7 @@ REMOTE_TABLES = {
     "availability.csv": ("availability", "date", "date,employee_id,shift"),
     "submissions.csv": ("submissions", "week", "week,employee_id"),
     "schedules.csv": ("schedules", "date", "date,shift,post"),
+    "requests.csv": ("requests", "week", "created_at,request_id"),
 }
 EVERYTHING = ("0001-01-01", "9999-12-31")
 CACHE_SECONDS = 5      # a page reads the same table many times; a write clears the cache

@@ -7,6 +7,7 @@ import pytest
 
 import core
 import solver
+import tools
 
 PLANNING = dt.date(2026, 12, 20)     # weekend group A on duty
 NEW_YEAR = dt.date(2026, 12, 27)     # weekend group B on duty; Thursday night has one free person
@@ -216,3 +217,50 @@ def test_x_sheet_limits():
 
 def test_demo_login():
     assert core.check_pin(3, "1333") and not core.check_pin(3, "1222") and not core.check_pin(42, "1111")
+
+
+# ---------- change requests ----------
+
+WEEK13 = dt.date(2026, 12, 13)
+DEMO = dt.datetime(2026, 12, 10, 20)
+
+
+def _a_shift_of(e, week=WEEK13, at=DEMO):
+    return next(c for c, x in sorted(core.published(week).items(), key=lambda kv: core.SLOT_INDEX[kv[0][:2]])
+                if x == e and not core.is_locked(week, c[0], c[1], at))
+
+
+def test_employee_requests_a_change_and_gets_the_answer():
+    cell = _a_shift_of(8)
+    r = core.request_change(WEEK13, 8, cell, "חתונה של אח", now=DEMO)
+    assert r["saved"] and r["request"]["status"] == core.PENDING
+    assert "ממתינה" in core.request_change(WEEK13, 8, cell, now=DEMO)["error"]     # not twice
+    rid = r["request"]["request_id"]
+    assert core.unseen_answers(8) == []                                           # no answer yet
+    assert core.answer_request(rid, False, "אין מי שיחליף")["saved"]
+    alert = core.unseen_answers(8)
+    assert [a["status"] for a in alert] == [core.REJECTED] and alert[0]["answer_note"] == "אין מי שיחליף"
+    assert "error" in core.answer_request(rid, True)                              # answered already
+    core.mark_seen(rid)
+    assert core.unseen_answers(8) == []
+
+
+def test_request_only_for_your_own_shift_and_until_two_days_before():
+    cell = _a_shift_of(8)
+    other = next(c for c, x in core.published(WEEK13).items() if x != 8)
+    assert "לא שלך" in core.request_change(WEEK13, 8, other, now=DEMO)["error"]
+    late = core.shift_start(WEEK13, *cell[:2]) - dt.timedelta(hours=47)
+    assert "פחות מיומיים" in core.request_change(WEEK13, 8, cell, now=late)["error"]
+
+
+def test_approving_a_request_replans_and_publishes():
+    req = [r for r in core.change_requests() if r["status"] == core.PENDING]
+    assert req, "data/generate.py writes one pending request (Noa)"
+    r = req[0]
+    name = core.employee_by_id()[int(r["employee_id"])]["name"]
+    draft = tools.solve_schedule(week=r["week"], unavailable=[{"employee": name, "day": r["day"], "shift": r["shift"]}])
+    assert draft["status"] == "ok"
+    assert tools.publish_schedule(draft["draft_id"])["published"]
+    assert core.published(WEEK13)[(r["day"], r["shift"], r["post"])] != int(r["employee_id"])
+    assert core.answer_request(r["request_id"], True)["saved"]
+    assert core.unseen_answers(int(r["employee_id"]))[0]["status"] == core.APPROVED
