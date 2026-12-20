@@ -45,6 +45,7 @@ section[data-testid="stSidebar"] {background: #FFFFFF; border-left: 1px solid va
 .tiles {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 0 0 12px 0;}
 .tile {background: #FFFFFF; border: 1px solid var(--line); border-radius: 10px; padding: 9px 14px;}
 .tile .l {font-size: .8rem; color: var(--muted);} .tile .v {font-size: 1.3rem; font-weight: 700; color: var(--navy);}
+.tile.names .v {font-size: 1rem;}
 .tile.good {background: var(--teal-light); border-color: #9FE1CB;} .tile.good .v {color: var(--teal-dark);}
 .tile.warn {background: #FAEEDA; border-color: #FAC775;} .tile.warn .v {color: #633806;}
 .tile.bad {background: #FCEBEB; border-color: #F7C1C1;} .tile.bad .v {color: #791F1F;}

@@ -247,6 +247,14 @@ def adopt_draft(steps: list[dict]) -> None:
 
 # ---------- pages ----------
 
+def weekend_tile(week: dt.date) -> tuple:
+    """Who works this weekend, by name (the group letter alone means nothing to a reader)."""
+    group = core.weekend_group(week)
+    names = ", ".join(e["name"].split()[0] for e in core.employees() if e["weekend_group"] == group)
+    fri, sat = core.day_date(week, "fri"), core.day_date(week, "sat")
+    return (f"עובדים בסוף השבוע ({fri:%d.%m}–{sat:%d.%m})", names, "names")
+
+
 def home_page() -> None:
     week = st.session_state.week
     pub = core.published(week)
@@ -268,18 +276,15 @@ def home_page() -> None:
             st.info(f"ההגשה נסגרה ב{core.deadline_text(week)}. הסידור צריך לצאת ב{core.publish_text(week)}."
                     + not_sent)
     check = core.validate(week, assign, x_set) if assign else None
-    group = core.weekend_group(week)
-    members = ", ".join(e["name"].split()[0] for e in core.employees() if e["weekend_group"] == group)
     staff = core.employees()
     sent = sum(e["employee_id"] in core.submissions(week) for e in staff)
     pending = sum(r["status"] == core.PENDING for r in core.change_requests())
-    items = [("סוף שבוע בתורנות", f"קבוצה {group}"),
+    items = [weekend_tile(week),
              ("הגישו X'ים", f"{sent}/{len(staff)}", "good" if sent == len(staff) else "warn"),
              ("בקשות שינוי ממתינות", pending, "warn" if pending else "good")]
     if check and not check["valid"]:     # only when there is something to fix
         items.append(("חריגות מכללים", len(check["violations"]), "bad"))
     tiles(items)
-    st.caption(f"בסוף השבוע הזה עובדים: {members}")
 
     if st.session_state.infeasible and core.parse_week(st.session_state.infeasible["week_start"]) == week:
         show_infeasible(st.session_state.infeasible)
@@ -534,7 +539,7 @@ def history_page() -> None:
     week = st.selectbox("שבוע", weeks, format_func=week_label, key="hist_week")
     assign = core.published(week)
     x_set = core.unavailable(week)
-    tiles([("סוף שבוע בתורנות", f"קבוצה {core.weekend_group(week)}"), ("משבצות", f"{len(assign)}/42"),
+    tiles([weekend_tile(week), ("משבצות", f"{len(assign)}/42"),
            ("סימוני X", len(x_set))])
     by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד"])
     with by_post:
