@@ -22,6 +22,7 @@ phone calls and asking people to give up an X.
   other works Fri evening, Sat morning and Sat night (this follows from the rest rule).
 - Each employee may mark up to **5** X's a week (a whole day = 3 X's).
 - X's for a week are sent and changed until **Tuesday 23:59** before it; the schedule comes out on **Wednesday**.
+- A shift in the schedule can be changed until **48 hours** before it starts; after that it is locked.
 
 ## Rules
 Hard (a schedule that breaks one is never shown):

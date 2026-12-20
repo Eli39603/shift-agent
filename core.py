@@ -41,6 +41,8 @@ ANCHOR_SUNDAY = dt.date(2026, 10, 25)   # weekend group A is on duty in this wee
 # manager publishes next week's schedule. Days before the Sunday the planned week starts:
 SUBMIT_UNTIL_DAYS_BEFORE = 5   # Tuesday
 PUBLISH_DAYS_BEFORE = 4        # Wednesday
+CHANGE_LOCK_HOURS = 48         # a shift in the schedule can be changed until 2 days before it starts
+SHIFT_START_HOUR = {"morning": 6, "evening": 14, "night": 22}
 DAY_NAME_HE = ("שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון")   # by date.weekday()
 
 
@@ -108,6 +110,27 @@ def publish_day(week: dt.date) -> dt.date:
 
 def submission_open(week: dt.date, at: dt.datetime | None = None) -> bool:
     return (at or current_time()) <= submit_deadline(week) and not published(week)
+
+
+def shift_start(week: dt.date, day: str, shift: str) -> dt.datetime:
+    return dt.datetime.combine(day_date(week, day), dt.time(SHIFT_START_HOUR[shift]))
+
+
+def is_locked(week: dt.date, day: str, shift: str, at: dt.datetime | None = None) -> bool:
+    """A shift that starts in less than CHANGE_LOCK_HOURS (or already started) cannot be changed."""
+    return shift_start(week, day, shift) < (at or current_time()) + dt.timedelta(hours=CHANGE_LOCK_HOURS)
+
+
+def locked_cells(week: dt.date, assign: dict, at: dt.datetime | None = None) -> dict:
+    """The cells of a schedule that can no longer change: {(day, shift, post): employee_id}."""
+    when = at or current_time()
+    return {c: e for c, e in assign.items() if is_locked(week, c[0], c[1], when)}
+
+
+def lock_text(at: dt.datetime | None = None) -> str:
+    """Until when shifts are locked, e.g. 'יום שני 14.12 ב-20:00'."""
+    t = (at or current_time()) + dt.timedelta(hours=CHANGE_LOCK_HOURS)
+    return f"יום {DAY_NAME_HE[t.weekday()]} {t:%d.%m} ב-{t:%H:%M}"
 
 
 def deadline_text(week: dt.date) -> str:

@@ -1,5 +1,7 @@
 """The four agent tools: normal use, edge cases, bad input, and the write action."""
 
+import datetime as dt
+
 import core
 import tools
 
@@ -302,3 +304,59 @@ def test_move_next_to_another_shift_frees_it_for_rest():
         else:
             assert "error" in r
     assert tried
+
+
+# ---------- a shift can be changed until 2 days before it starts ----------
+
+WEEK13 = dt.date(2026, 12, 13)
+
+
+def test_lock_is_48_hours_before_the_shift(monkeypatch):
+    monkeypatch.setenv("DEMO_NOW", "2026-12-14T08:00")            # Monday 08:00
+    assert core.is_locked(WEEK13, "tue", "morning")                # Tuesday 06:00: 22 hours away
+    assert core.is_locked(WEEK13, "wed", "morning")                # Wednesday 06:00: 46 hours away
+    assert not core.is_locked(WEEK13, "wed", "evening")            # Wednesday 14:00: 54 hours away
+    assert core.is_locked(WEEK13, "sun", "morning")                # already over
+    monkeypatch.delenv("DEMO_NOW")
+    assert not core.locked_cells(WEEK13, core.published(WEEK13))   # the demo clock: Thursday 10.12
+
+
+def test_replan_keeps_locked_shifts_and_refuses_an_x_in_them(monkeypatch):
+    monkeypatch.setenv("DEMO_NOW", "2026-12-14T08:00")
+    pub = core.published(WEEK13)
+    tue = next(e for c, e in pub.items() if c == ("tue", "morning", "control"))
+    name = core.employee_by_id()[tue]["name"]
+    r = tools.solve_schedule(week="2026-12-13", unavailable=[{"employee": name, "day": "tue", "shift": "morning"}])
+    assert r.get("locked") and "פחות מיומיים" in r["error"]
+    thu = pub[("thu", "evening", "control")]
+    r = tools.solve_schedule(week="2026-12-13", unavailable=[
+        {"employee": core.employee_by_id()[thu]["name"], "day": "thu", "shift": "evening"}])
+    assert r["status"] == "ok"
+    new = tools.draft(r["draft_id"])["assign"]
+    assert all(new[c] == e for c, e in core.locked_cells(WEEK13, pub).items())   # nothing locked moved
+
+
+def test_move_and_swap_refuse_locked_shifts(monkeypatch):
+    did = tools.solve_schedule("next")["draft_id"]
+    d = tools.draft(did)
+    src = next(c for c, e in d["assign"].items() if e == DANA)
+    monkeypatch.setenv("DEMO_NOW", "2026-12-19T12:00")            # Saturday: Sunday 20.12 is close
+    assert core.is_locked(d["week"], "sun", "morning")
+    sun = ("sun", "morning", "control")
+    if src[:2] != sun[:2]:
+        assert tools.move_shift(did, DANA, src, sun).get("locked")
+    other = next(e for e in core.employee_by_id() if e != d["assign"][sun])
+    r = tools.validate_schedule(draft_id=did, swaps=[{"day": "sun", "shift": "morning", "post": "control",
+                                                      "employee_in": core.employee_by_id()[other]["name"]}])
+    assert r.get("locked")
+
+
+def test_publish_refused_when_a_changed_shift_became_locked(monkeypatch):
+    pub = core.published(WEEK13)
+    thu = pub[("thu", "evening", "control")]
+    r = tools.solve_schedule(week="2026-12-13", unavailable=[
+        {"employee": core.employee_by_id()[thu]["name"], "day": "thu", "shift": "evening"}])
+    assert r["status"] == "ok"
+    monkeypatch.setenv("DEMO_NOW", "2026-12-16T08:00")            # now Thursday evening is 2 days away
+    out = tools.publish_schedule(r["draft_id"])
+    assert out.get("locked") and core.published(WEEK13) == pub

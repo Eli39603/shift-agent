@@ -92,6 +92,7 @@ table.grid td.cnt.off {color: #854F0B;}
 table.board td.name {font-weight: 600; color: var(--navy); white-space: nowrap; padding: 9px 4px;}
 table.board td.name.chg {background: #FFF4E0; box-shadow: inset 0 0 0 2px #EF9F27;}
 table.board td.name.me {background: var(--teal); color: #fff;}
+table.board td.name.lock {background: #EEF0EF; color: #6B7280;}
 table.board td.name.empty {color: #A9B4BE; font-weight: 400;}
 table.board td.shift {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 110px;}
 table.board td.shift small {display: block; color: var(--muted);}
@@ -125,11 +126,12 @@ def tiles(items: list[tuple]) -> None:
         for t in items) + "</div>", unsafe_allow_html=True)
 
 
-def board_html(week: dt.date, assign: dict, changed: set | None = None, me: int | None = None) -> str:
+def board_html(week: dt.date, assign: dict, changed: set | None = None, me: int | None = None,
+               locked: set | None = None) -> str:
     """The schedule as it is posted on the wall: one table per post, 3 shifts x 7 days = 21 cells,
     the employee's name in each cell. Cells changed by the last request are outlined; with `me`,
     that employee's shifts are highlighted (the employee app)."""
-    changed = changed or set()
+    changed, locked = changed or set(), locked or set()
     staff = core.employee_by_id()
     head = "".join(f'<th class="{"wk" if core.is_weekend(d) else ""}">{core.DAY_HE[d]}'
                    f'<small>{core.day_date(week, d):%d.%m}</small></th>' for d in core.DAYS)
@@ -141,7 +143,8 @@ def board_html(week: dt.date, assign: dict, changed: set | None = None, me: int 
             for d in core.DAYS:
                 e = assign.get((d, s, p))
                 cls = ["name", "wk" if core.is_weekend(d) else "", "chg" if (d, s, p) in changed else "",
-                       "" if e else "empty", "me" if me is not None and e == me else ""]
+                       "" if e else "empty", "me" if me is not None and e == me else "",
+                       "lock" if (d, s, p) in locked else ""]
                 cells.append(f'<td class="{" ".join(c for c in cls if c)}">'
                              f'{html.escape(staff[e]["name"]) if e in staff else "—"}</td>')
             rows.append(f'<tr><td class="shift"><b>{core.SHIFT_HE[s]}</b><small>{core.SHIFT_HOURS[s]}</small></td>'
@@ -150,6 +153,8 @@ def board_html(week: dt.date, assign: dict, changed: set | None = None, me: int 
                    f'<div class="grid-wrap"><table class="grid board"><tr><th>משמרת</th>{head}</tr>'
                    + "".join(rows) + "</table></div>")
     note = "המשמרות שלך מודגשות" if me is not None else "משבצת מסומנת: השתנתה בבקשה האחרונה"
+    if locked and me is None:
+        note += " · משבצת אפורה: פחות מיומיים עד המשמרת, נעולה לשינויים"
     return "".join(out) + f'<div class="legend">{note}</div>'
 
 

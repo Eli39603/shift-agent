@@ -53,7 +53,10 @@ shows who has sent their sheet and who hasn't.
 **The weekly cycle.** Employees send and change their X's until Tuesday 23:59; on Wednesday the
 manager publishes next week's schedule. After Tuesday, or once the week is published, X's can only
 be changed through the manager. The synthetic data is set in December 2026, so the demo runs at a
-fixed time, Monday 14.12.2026 18:00 (`now` in `data/meta.json`; `DEMO_NOW` overrides it).
+fixed time, Thursday 10.12.2026 20:00 (`now` in `data/meta.json`; `DEMO_NOW` overrides it).
+A shift in the schedule can be changed until 2 days (48 hours) before it starts. After that it is
+locked: re-planning keeps it as it is, a move or swap into it is refused, and a draft whose changed
+shift became locked in the meantime cannot be published. Locked shifts are greyed out.
 
 ## Architecture
 

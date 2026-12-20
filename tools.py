@@ -181,7 +181,12 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
     pins = base_draft["pins"] if base_draft else {}
     blocked = base_draft["blocked"] if base_draft else set()
     pins = {c: e for c, e in pins.items() if (e, *c[:2]) not in x_set}   # a new X beats an old move
-    result = solver.solve(w, x_set, base=base or None, pins=pins, blocked=blocked)
+    frozen = core.locked_cells(w, pub or base or {})   # less than 2 days away: stays as it is
+    hit = next(((c, e) for c, e in frozen.items() if (e, *c[:2]) in x_set), None)
+    if hit:
+        (c, e) = hit
+        return _locked_error(c, core.employee_by_id()[e]["name"])
+    result = solver.solve(w, x_set, base=base or None, pins={**pins, **frozen}, blocked=blocked)
     if result["status"] != "ok":
         return _infeasible(w, x_set, notes)
 
@@ -235,6 +240,13 @@ def _infeasible(w: dt.date, x_set: set, notes: list[str]) -> dict:
             "message": "אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים."}
 
 
+def _locked_error(cell: tuple, name: str | None = None) -> dict:
+    who = f" ({name})" if name else ""
+    return {"error": f"{_label(*cell)}{who} מתחילה בעוד פחות מיומיים, ומשמרת כזו כבר לא משנים בסידור "
+                     f"(נעול עד {core.lock_text()}). שינוי כזה סוגרים ישירות מול העובדים.",
+            "locked": True}
+
+
 # ---------- the manager's own move (UI) ----------
 
 def move_shift(draft_id: str, employee_id: int, from_cell: tuple[str, str, str],
@@ -257,6 +269,9 @@ def move_shift(draft_id: str, employee_id: int, from_cell: tuple[str, str, str],
         return {"error": f"{name} לא משובץ ב{_label(*from_cell)}"}
     if from_cell == to_cell:
         return {"error": "זו אותה משמרת"}
+    for c in (from_cell, to_cell):
+        if core.is_locked(w, c[0], c[1]):
+            return _locked_error(c)
     already = next((c for c, e in assign.items() if e == employee_id and c[:2] == to_cell[:2]), None)
     if already and already != from_cell:
         return {"error": f"{name} כבר משובץ ב{_label(*already)}"}
@@ -316,6 +331,8 @@ def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: li
                 return {"error": f"{e_out['name']} לא משובץ ב{_label(sw['day'], sw['shift'])}"}
         if post not in core.POSTS:
             return {"error": "יש לציין employee_out (את מי מחליפים) או post"}
+        if core.is_locked(w, sw["day"], sw["shift"]) and assign.get((sw["day"], sw["shift"], post)):
+            return _locked_error((sw["day"], sw["shift"], post))
         assign[(sw["day"], sw["shift"], post)] = e_in["employee_id"]
         notes.append(f"החלפה ידנית: {e_in['name']} ב{_label(sw['day'], sw['shift'], post)}")
     check = core.validate(w, assign, x_set)
@@ -343,6 +360,10 @@ def publish_schedule(draft_id: str, note: str = "") -> dict:
     check = core.validate(w, assign, d["x_set"])
     if not check["valid"]:
         return {"error": "הטיוטה לא עוברת בדיקה ולא נשמרה", "violations": check["violations"]}
+    pub_now = core.published(w)
+    late = [c for c, e in core.locked_cells(w, pub_now).items() if assign.get(c) != e]
+    if late:   # time passed since the draft was built: a shift it changes is now less than 2 days away
+        return _locked_error(late[0])
     end = w + dt.timedelta(days=7)
     in_week = lambda r: w <= dt.date.fromisoformat(r["date"]) < end  # noqa: E731
     rows = [r for r in core.read_csv("schedules.csv") if not in_week(r)]

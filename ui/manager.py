@@ -156,7 +156,8 @@ def move_panel(d: dict) -> None:
     """The manager moves someone by hand; the solver re-plans the rest of the week around it."""
     with st.expander("שינוי ידני: להזיז עובד למשמרת אחרת", expanded=bool(st.session_state.get("move_result"))):
         st.caption("בוחרים עובד, את המשמרת שלו ולאן להזיז. ההזזה נשמרת כמו שהיא, ושאר הסידור "
-                   "מתעדכן לבד לפי הכללים, עם כמה שפחות שינויים. הזזות קודמות בטיוטה נשארות.")
+                   "מתעדכן לבד לפי הכללים, עם כמה שפחות שינויים. הזזות קודמות בטיוטה נשארות. "
+                   f"אפשר לשנות משמרת רק עד יומיים לפניה (כרגע: משמרות מ{core.lock_text()} והלאה).")
         staff = core.employee_by_id()
         working = sorted({e for e in d["assign"].values()})
         eid = st.selectbox("עובד", working, format_func=lambda e: staff[e]["name"], key="mv_emp")
@@ -277,9 +278,12 @@ def home_page() -> None:
         show_infeasible(st.session_state.infeasible)
     if assign:
         changed = (changed_cells(tools.changes(pub, assign)) if pub else st.session_state.changed) if d else set()
+        locked = set(core.locked_cells(week, assign))
+        if locked:
+            st.caption(f"משמרות שמתחילות לפני {core.lock_text()} נעולות: אפשר לשנות משמרת רק עד יומיים לפניה.")
         by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד (יעדים ו-X'ים)"])
         with by_post:
-            st.markdown(board_html(week, assign, changed), unsafe_allow_html=True)
+            st.markdown(board_html(week, assign, changed, locked=locked), unsafe_allow_html=True)
         with by_employee:
             st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
         show_check(check)
