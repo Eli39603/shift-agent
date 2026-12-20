@@ -1,4 +1,5 @@
-"""Record the demo video: a scripted walk through the app, with pauses where the presenter talks.
+"""Record the demo video: one continuous walk through the app, with a visible cursor that keeps
+moving, so it plays smoothly and the presenter can pause it anywhere.
 
 Runs against a local copy of the app on CSV storage, so the live database is not touched:
     STORAGE=csv streamlit run app.py --server.port 8612
@@ -19,125 +20,99 @@ APP = "http://127.0.0.1:8612"
 LANDING = "https://eli39603.github.io/shift-agent/"
 OUT = Path(__file__).resolve().parent.parent / "demo"
 SIZE = {"width": 1280, "height": 760}
+READ = 1.25          # scales every reading moment
+
+# Headless Chromium draws no mouse pointer; this one follows the real mouse events.
+CURSOR = """
+window.addEventListener('DOMContentLoaded', () => {
+  const c = document.createElement('div');
+  c.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;width:18px;height:18px;' +
+    'margin:-3px 0 0 -3px;border-radius:50%;background:rgba(15,110,86,.35);border:2px solid #0F6E56;' +
+    'transition:transform .12s;left:640px;top:380px';
+  document.body.appendChild(c);
+  addEventListener('mousemove', e => { c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; }, true);
+  addEventListener('mousedown', () => c.style.transform = 'scale(.6)', true);
+  addEventListener('mouseup', () => c.style.transform = 'scale(1)', true);
+});
+"""
+
+_pos = [SIZE["width"] / 2, SIZE["height"] / 2]
 
 
-def talk(seconds: float) -> None:
-    """A pause where the presenter speaks over the video."""
-    time.sleep(seconds)
+def move(page, x: float, y: float, steps: int = 22) -> None:
+    """Glide the cursor to (x, y)."""
+    x0, y0 = _pos
+    for i in range(1, steps + 1):
+        t = i / steps
+        t = t * t * (3 - 2 * t)                 # ease in and out
+        page.mouse.move(x0 + (x - x0) * t, y0 + (y - y0) * t)
+        time.sleep(0.012)
+    _pos[:] = [x, y]
 
 
-def scroll(page, pixels: int, steps: int = 12) -> None:
-    page.mouse.move(SIZE["width"] / 2, SIZE["height"] / 2)
+def look(page, seconds: float = 1.6) -> None:
+    """Time to read what is on screen, with the cursor drifting a little so nothing freezes."""
+    x, y = _pos
+    n = max(1, int(seconds * READ / 0.4))
+    for i in range(n):
+        move(page, x + (18 if i % 2 == 0 else -18), y + (8 if i % 2 == 0 else -6), steps=10)
+        time.sleep(0.25)
+
+
+def scroll(page, pixels: int) -> None:
+    move(page, SIZE["width"] * 0.62, SIZE["height"] * 0.55, steps=12)
+    steps = max(10, abs(pixels) // 20)
     for _ in range(steps):
         page.mouse.wheel(0, pixels / steps)
-        time.sleep(0.06)
-    time.sleep(0.5)
-
-
-def button(page, name: str, exact: bool = False):
-    return page.get_by_role("button", name=name, exact=exact).first
-
-
-def click(page, name: str, exact: bool = False, timeout: float = 30_000) -> None:
-    b = button(page, name, exact)
-    b.wait_for(state="visible", timeout=timeout)
-    b.scroll_into_view_if_needed()
+        time.sleep(0.016)
     time.sleep(0.4)
-    b.click()
-    time.sleep(1.2)
 
 
-def settle(page, seconds: float = 1.5) -> None:
+def glide_click(page, locator, pause: float = 0.35) -> None:
+    locator.wait_for(state="visible", timeout=60_000)
+    locator.scroll_into_view_if_needed()
+    box = locator.bounding_box()
+    move(page, box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    time.sleep(pause)
+    locator.click()          # the real click; it waits until the element can take it
+    time.sleep(0.6)
+
+
+def click(page, name: str, exact: bool = False) -> None:
+    glide_click(page, page.get_by_role("button", name=name, exact=exact).first)
+
+
+def settle(page, seconds: float = 0.8) -> None:
     """Wait for Streamlit to finish rerunning."""
     with contextlib.suppress(Exception):
-        page.locator('[data-testid="stStatusWidget"]').wait_for(state="hidden", timeout=60_000)
+        page.locator('[data-testid="stStatusWidget"]').wait_for(state="hidden", timeout=90_000)
     time.sleep(seconds)
 
 
-def manager(page) -> None:
-    page.goto(APP)
-    page.get_by_role("tab", name="כניסת מנהל משמרות").wait_for(timeout=60_000)
-    talk(3)
-    page.get_by_role("tab", name="כניסת מנהל משמרות").click()
-    time.sleep(0.8)
-    page.get_by_label("קוד מנהל").fill("0000")
-    time.sleep(0.6)
-    click(page, "כניסה")
-    settle(page)
-    talk(7)                                    # the week, the tiles, X's submitted
-
-    scroll(page, 450)
-    talk(5)                                    # the schedule grid and the rule check
-    scroll(page, 500)
-    talk(3)                                    # example questions
-
-    click(page, "דנה לא זמינה ביום שלישי. תבנה את השבוע הבא.")
-    button(page, "אישור השינוי").wait_for(state="visible", timeout=120_000)
-    settle(page)
-    scroll(page, 600)
-    talk(6)                                    # the agent's answer and the proposal
-
-    step = page.get_by_text("כלי: solve_schedule").first
-    step.scroll_into_view_if_needed()
-    time.sleep(0.5)
-    step.click()
-    time.sleep(1)
-    talk(8)                                    # which tool, which arguments, what it returned
-    step.click()
-    time.sleep(0.6)
-
-    click(page, "אישור השינוי")
-    settle(page)
-    talk(4)                                    # nothing changed before the manager approved
-
-    click(page, "פרסום הסידור")
-    settle(page, 1)
-    scroll(page, 900)
-    talk(5)                                    # publishing asks once more
-    click(page, "✅ אשר")
-    settle(page)
-    scroll(page, 900)
-    talk(5)
-
-    q = "כמה שעות נוספות שילמנו בחודש שעבר?"
+def ask(page, text: str, wait_for: str | None = None) -> None:
+    """Type a request into the chat and wait for the agent's answer."""
     box = page.get_by_placeholder("כתבו בקשה לסוכן", exact=False)
-    box.click()
-    box.type(q, delay=45)
+    glide_click(page, box)
+    box.type(text, delay=55)
+    time.sleep(0.4)
     box.press("Enter")
-    time.sleep(3)
-    settle(page, 2)
-    scroll(page, 900)
-    talk(6)                                    # a question the data cannot answer: it says so
-
-    click(page, "בקשות שינוי")
-    settle(page)
-    talk(5)                                    # an employee's change request
-    click(page, "מי יחליף?")
-    settle(page)
-    scroll(page, 300)
-    talk(7)                                    # the solver finds the replacement, fewest changes
-    click(page, "אישור ופרסום")
-    settle(page)
-    talk(3)
-
-    click(page, "היסטוריה")
-    settle(page)
-    talk(5)
-    click(page, "יציאה")
-    settle(page)
+    time.sleep(2)
+    if wait_for:
+        page.get_by_text(wait_for).first.wait_for(timeout=120_000)
+    settle(page, 1)
+    scroll(page, 1200)
 
 
 def employee_login(page) -> None:
-    page.get_by_role("tab", name="כניסת עובד").wait_for(timeout=60_000)
-    page.get_by_role("tab", name="כניסת עובד").click()
-    time.sleep(0.8)
-    page.locator('[data-testid="stSelectbox"]').first.click()
-    time.sleep(0.6)
-    page.keyboard.type("דנה", delay=80)
+    glide_click(page, page.get_by_role("tab", name="כניסת עובד"))
+    glide_click(page, page.locator('[data-testid="stSelectbox"]').first)
+    page.keyboard.type("דנה", delay=90)
+    time.sleep(0.3)
     page.keyboard.press("Enter")
-    time.sleep(0.6)
-    page.get_by_label("קוד כניסה").fill("1111")
     time.sleep(0.5)
+    pin = page.get_by_label("קוד כניסה")
+    glide_click(page, pin)
+    pin.type("1111", delay=120)
     click(page, "כניסה")
     settle(page)
 
@@ -145,58 +120,133 @@ def employee_login(page) -> None:
 def employee_x(page) -> None:
     """Before the schedule is out: Dana marks the shifts she cannot work."""
     page.goto(APP)
+    page.get_by_role("tab", name="כניסת עובד").wait_for(timeout=60_000)
+    look(page, 1.2)
     employee_login(page)
-    talk(6)                                    # the employee menu, on the phone too
-
+    look(page, 2)                              # the employee menu
     click(page, "בקשות לשבוע הבא")
     settle(page)
-    talk(3)
+    look(page, 1.2)
     pills = page.locator('[data-testid="stButtonGroup"] button')
     for i in (1, 7, 14):                       # three X marks
-        pills.nth(i).scroll_into_view_if_needed()
-        pills.nth(i).click()
-        time.sleep(0.7)
-    talk(3)
+        glide_click(page, pills.nth(i))
+    look(page, 1)
     click(page, "הגשה")
     settle(page)
-    talk(4)
+    look(page, 1.5)
     click(page, "חזרה לתפריט")
-    settle(page, 1)
+    settle(page)
+    click(page, "יציאה")
+    settle(page)
+
+
+def manager(page) -> None:
+    glide_click(page, page.get_by_role("tab", name="כניסת מנהל משמרות"))
+    pin = page.get_by_label("קוד מנהל")
+    glide_click(page, pin)
+    pin.type("0000", delay=120)
+    click(page, "כניסה")
+    settle(page)
+    look(page, 2.4)                            # the week, the tiles, X's submitted
+    scroll(page, 420)
+    look(page, 1.2)
+
+    click(page, "דנה לא זמינה ביום שלישי. תבנה את השבוע הבא.")
+    page.get_by_role("button", name="אישור השינוי").first.wait_for(timeout=120_000)
+    settle(page)
+    scroll(page, -1400)
+    look(page, 2.4)                            # the proposed schedule, changes highlighted
+    scroll(page, 1400)
+    look(page, 1.2)
+
+    glide_click(page, page.get_by_text("כלי: solve_schedule").first)
+    look(page, 2.4)                            # which tool, which arguments, what it returned
+    scroll(page, 500)
+    look(page, 1.2)
+    glide_click(page, page.get_by_text("כלי: solve_schedule").first)
+
+    click(page, "אישור השינוי")
+    settle(page)
+    look(page, 1.2)
+    click(page, "פרסום הסידור")
+    settle(page)
+    scroll(page, 1200)
+    look(page, 1.6)                            # publishing asks once more
+    click(page, "✅ אשר")
+    settle(page)
+    scroll(page, 1200)
+    look(page, 1.4)
+
+    ask(page, "כמה שעות נוספות שילמנו בחודש שעבר?")
+    look(page, 2)                              # a question the data cannot answer: it says so
+    ask(page, "תבנה את השבוע של 27.12.")
+    look(page, 3)                              # an infeasible week: which shift, whom to ask
+    ask(page, "מי עובד בלילה ביום חמישי בשבוע הבא?")
+    look(page, 2)                              # a lookup, answered from the data
+
+    click(page, "בקשות שינוי")
+    settle(page)
+    look(page, 1.6)
+    click(page, "מי יחליף?")
+    settle(page)
+    scroll(page, 300)
+    look(page, 2)                              # the replacement, fewest changes
+    click(page, "אישור ופרסום")
+    settle(page)
+    look(page, 1)
+
+    click(page, "הוגנות לאורך זמן")
+    settle(page)
+    look(page, 1.6)
+    scroll(page, 500)
+    look(page, 1.2)
+    click(page, "היסטוריה")
+    settle(page)
+    look(page, 1.6)
+    scroll(page, 500)
+    look(page, 1)
     click(page, "יציאה")
     settle(page)
 
 
 def employee_after(page) -> None:
     """After publishing: Dana sees her shifts and asks to be let off one."""
-    page.goto(APP)
     employee_login(page)
     click(page, "לוח משמרות")
     settle(page)
-    talk(5)                                    # her shifts are highlighted
+    look(page, 2)                              # her shifts are highlighted
     click(page, "חזרה לתפריט")
-    settle(page, 1)
-
+    settle(page)
+    click(page, "היסטוריה")
+    settle(page)
+    look(page, 1.6)                            # her past weeks
+    scroll(page, 500)
+    look(page, 1.2)
+    click(page, "חזרה לתפריט")
+    settle(page)
     click(page, "בקשה לשינוי משמרת")
     settle(page)
-    talk(4)                                    # until two days before the shift
+    look(page, 1.2)
     reason = page.get_by_placeholder("למשל: תור לרופא")
-    reason.click()
-    reason.type("אירוע משפחתי", delay=60)
-    time.sleep(0.5)
+    glide_click(page, reason)
+    reason.type("אירוע משפחתי", delay=70)
     click(page, "שליחת בקשה למנהל")
     settle(page)
-    talk(5)
+    look(page, 1.6)
 
 
 def landing(page, results: bool) -> None:
     page.goto(LANDING + ("#results" if results else ""))
     page.wait_for_load_state("networkidle")
-    talk(5)
-    if results:
-        scroll(page, 500, steps=20)
-        talk(8)                                # the number: c/R and the Wilson interval
-        scroll(page, 600, steps=20)
-        talk(8)                                # one lesson from working with AI
+    look(page, 1.6)
+    if not results:
+        scroll(page, 700)
+        look(page, 1.2)
+        return
+    scroll(page, 450)
+    look(page, 2)                              # c/R and the Wilson interval
+    scroll(page, 550)
+    look(page, 2)                              # one lesson from working with AI
 
 
 def main() -> None:
@@ -207,8 +257,8 @@ def main() -> None:
         browser = p.chromium.launch()
         ctx = browser.new_context(viewport=SIZE, record_video_dir=str(raw), record_video_size=SIZE,
                                   locale="he-IL")
+        ctx.add_init_script(CURSOR)
         page = ctx.new_page()
-        landing(page, results=False)
         employee_x(page)
         manager(page)
         employee_after(page)
