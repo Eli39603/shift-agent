@@ -179,6 +179,7 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
+| `docs/` | Manager guide, availability rules, glossary, screenshot |
 | `tests/` | 107 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
