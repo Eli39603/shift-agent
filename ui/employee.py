@@ -1,5 +1,5 @@
-"""The employee's app, built for a phone: mark the X's for next week and send them to the
-manager, and see the published schedule with your own shifts highlighted."""
+"""The employee's app, built for a phone. It opens on a short menu; each choice opens one page:
+the X's for next week, a change request for a shift, the schedule, and past weeks."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import core
 from ui.style import board_html, page_header, week_label
 
 SHIFT_OPTIONS = list(core.SHIFTS)
+MENU, XS, CHANGE, SCHEDULE, HISTORY = "menu", "xs", "change", "schedule", "history"
 
 
 def _x_sheet(emp: dict, week: dt.date) -> None:
@@ -58,37 +59,50 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
         st.error(r.get("error", "ההגשה לא עברה. נסו שוב."))
 
 
-def _my_schedule(emp: dict, today: dt.date) -> None:
-    eid = emp["employee_id"]
-    weeks = sorted({core.parse_week(r["date"]) for r in core.read_csv("schedules.csv")})
+def _schedule_week(today: dt.date) -> dt.date | None:
+    """The week the employee sees: the latest published one, ahead of today if the manager
+    already published it, else the current one."""
+    weeks = core.published_weeks()
     if not weeks:
-        return
+        return None
     this_week = core.parse_week(today)
     shown = max((w for w in weeks if w <= max(this_week, weeks[0])), default=weeks[-1])
     later = [w for w in weeks if w > shown]
-    if later:   # a published week ahead of today (the manager published next week): show it
-        shown = later[-1]
-    assign = core.published(shown)
-    mine = sorted(((d, s, p) for (d, s, p), e in assign.items() if e == eid), key=lambda k: core.SLOT_INDEX[k[:2]])
-    st.markdown(f'<div class="section">הסידור · {week_label(shown)}</div>', unsafe_allow_html=True)
+    return later[-1] if later else shown
+
+
+def _my_cells(week: dt.date, eid: int) -> list:
+    return sorted((c for c, e in core.published(week).items() if e == eid), key=lambda k: core.SLOT_INDEX[k[:2]])
+
+
+def _my_schedule(emp: dict, shown: dt.date | None) -> None:
+    eid = emp["employee_id"]
+    if shown is None:
+        st.info("עוד אין סידור שפורסם.")
+        return
+    mine = _my_cells(shown, eid)
+    st.markdown(f'<div class="section">לוח משמרות · {week_label(shown)}</div>', unsafe_allow_html=True)
     if mine:
         st.markdown("**המשמרות שלך:** " + " · ".join(
             f"{core.DAY_HE[d]} {core.SHIFT_HE[s]} ({core.POST_HE[p]})" for d, s, p in mine))
     else:
         st.caption("אין לך משמרות בשבוע הזה.")
-    st.markdown(board_html(shown, assign, me=eid), unsafe_allow_html=True)
-    if mine:
-        _change_request(emp, shown, mine)
+    st.markdown(board_html(shown, core.published(shown), me=eid), unsafe_allow_html=True)
 
 
 def _cell_label(r: dict) -> str:
     return f"{core.DAY_HE[r['day']]} {core.SHIFT_HE[r['shift']]} ({core.POST_HE[r['post']]})"
 
 
-def _change_request(emp: dict, week: dt.date, mine: list) -> None:
+def _change_request(emp: dict, week: dt.date | None) -> None:
     """Ask the manager to be let off one of your shifts, until 2 days before it."""
     eid = emp["employee_id"]
     st.markdown('<div class="section">בקשה לשינוי במשמרת</div>', unsafe_allow_html=True)
+    mine = _my_cells(week, eid) if week else []
+    if not mine:
+        st.info("אין לך משמרות בסידור שפורסם, אז אין מה לשנות.")
+        return
+    st.caption(week_label(week))
     open_cells = [c for c in mine if not core.is_locked(week, c[0], c[1])]
     if open_cells:
         label = lambda c: f"{core.DAY_HE[c[0]]} {core.day_date(week, c[0]):%d.%m} {core.SHIFT_HE[c[1]]} ({core.POST_HE[c[2]]})"  # noqa: E731,E501
@@ -160,13 +174,51 @@ def _history(emp: dict) -> None:
     st.markdown(board_html(week, core.published(week), me=eid), unsafe_allow_html=True)
 
 
+def _go(page: str) -> None:
+    st.session_state.emp_page = page
+
+
+def _menu(emp: dict, next_week: dt.date, shown: dt.date | None) -> None:
+    """The home screen: one button per page, each with a line on where things stand."""
+    eid = emp["employee_id"]
+    if core.published(next_week):
+        x_hint = "הסידור לשבוע הבא כבר יצא"
+    elif not core.submission_open(next_week):
+        x_hint = f"ההגשה נסגרה ב{core.deadline_text(next_week)}"
+    elif core.submissions(next_week).get(eid):
+        x_hint = f"הוגש · אפשר לשנות עד {core.deadline_text(next_week)}"
+    else:
+        x_hint = f"עוד לא הגשת · פתוח עד {core.deadline_text(next_week)}"
+    pending = sum(r["status"] == core.PENDING for r in core.change_requests(employee_id=eid))
+    change_hint = f"{pending} ממתינות לתשובה" if pending else "עד יומיים לפני המשמרת"
+    n = len(_my_cells(shown, eid)) if shown else 0
+    schedule_hint = f"{week_label(shown)} · {n} משמרות שלך" if shown else "עוד לא פורסם"
+    items = [(XS, "בקשות לשבוע הבא", ":material/event_busy:", x_hint),
+             (CHANGE, "בקשה לשינוי משמרת", ":material/swap_horiz:", change_hint),
+             (SCHEDULE, "לוח משמרות", ":material/calendar_month:", schedule_hint),
+             (HISTORY, "היסטוריה", ":material/history:", "השבועות הקודמים")]
+    for page, label, icon, hint in items:
+        with st.container(border=True):
+            st.button(label, icon=icon, on_click=_go, args=(page,), use_container_width=True, key=f"menu_{page}")
+            st.caption(hint)
+
+
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
     _alerts(emp["employee_id"])
-    now_tab, history_tab = st.tabs(["השבוע", "היסטוריה"])
-    with now_tab:
-        _x_sheet(emp, core.parse_week("next"))
-        _my_schedule(emp, today or core.current_time().date())
-    with history_tab:
-        _history(emp)
+    next_week = core.parse_week("next")
+    shown = _schedule_week(today or core.current_time().date())
+    page = st.session_state.setdefault("emp_page", MENU)
+    if page == MENU:
+        _menu(emp, next_week, shown)
+    else:
+        st.button("חזרה לתפריט", icon=":material/arrow_forward:", on_click=_go, args=(MENU,), key="back")
+        if page == XS:
+            _x_sheet(emp, next_week)
+        elif page == CHANGE:
+            _change_request(emp, shown)
+        elif page == SCHEDULE:
+            _my_schedule(emp, shown)
+        elif page == HISTORY:
+            _history(emp)
     logout()
