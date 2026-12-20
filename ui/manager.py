@@ -37,6 +37,7 @@ def new_conversation() -> None:
     st.session_state.draft_id = None
     st.session_state.changed = set()
     st.session_state.infeasible = None
+    st.session_state.proposal = None
 
 
 def _init_state() -> None:
@@ -221,14 +222,16 @@ def render_message(m: dict, msg_index: int) -> None:
 
 
 def adopt_draft(steps: list[dict]) -> None:
-    """The latest draft from an answer becomes the schedule shown at the top of the page."""
+    """The latest draft from an answer becomes a proposal. The schedule at the top of the page
+    changes only when the manager approves it (approve_proposal)."""
     for s in reversed(steps):
         r = s["result"]
         if r.get("draft_id"):
-            st.session_state.draft_id = r["draft_id"]
-            st.session_state.changed = changed_cells(r.get("changes_vs_draft") or r.get("changes_vs_published")
-                                                     or r.get("changes"))
-            st.session_state.infeasible, st.session_state.move_result = None, None
+            st.session_state.proposal = {"draft_id": r["draft_id"],
+                                         "changes": r.get("changes_vs_draft") or r.get("changes_vs_published")
+                                         or r.get("changes") or [],
+                                         "new": not st.session_state.draft_id and not r.get("changes_vs_published")}
+            st.session_state.infeasible = None
             st.session_state.goto_week = tools.draft(r["draft_id"])["week"]
             return
         if r.get("status") == "infeasible":
@@ -317,6 +320,8 @@ def chat_section() -> None:
             if cols[i % 2].button(q, key=f"ex{i}", use_container_width=True):
                 clicked = q
 
+    proposal_box()
+
     pending = st.session_state.pending                                   # requirement 5
     if pending:
         d = tools.draft(pending["args"].get("draft_id", ""))
@@ -328,8 +333,8 @@ def chat_section() -> None:
             text = "הסידור פורסם." if out.get("published") else f'הפרסום נכשל: {out.get("error", "שגיאה")}'
             step = {"tool": pending["tool"], "args": pending["args"], "result": out}
             st.session_state.messages.append({"role": "assistant", "content": text, "steps": [step]})
-            if out.get("published"):
-                st.session_state.draft_id = None
+            if out.get("published"):   # publishing is itself the manager's approval
+                st.session_state.draft_id, st.session_state.proposal = None, None
             st.session_state.pending = None
             st.rerun()
         if c2.button("❌ בטל", use_container_width=True):
@@ -343,11 +348,14 @@ def chat_section() -> None:
         st.session_state.messages.append({"role": "user", "content": question})
         history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
         earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
-        if st.session_state.draft_id:   # the draft on screen (also one built with the button) is the latest
-            on_screen = tools.draft(st.session_state.draft_id)
-            if on_screen:
-                earlier.append({"tool": "screen", "result": {"draft_id": st.session_state.draft_id,
-                                                             "week_start": on_screen["week"].isoformat()}})
+        # The agent continues from the proposal still waiting for approval, else from the draft on screen
+        # (also one built with the button or moved by hand); a cancelled proposal is not used.
+        base_id = (st.session_state.proposal or {}).get("draft_id") or st.session_state.draft_id
+        if base_id:
+            base = tools.draft(base_id)
+            if base:
+                earlier.append({"tool": "screen", "result": {"draft_id": base_id,
+                                                             "week_start": base["week"].isoformat()}})
         with st.spinner("עובד על זה..."):
             try:
                 r = agent.run_agent(history, model=st.session_state.model, fallback=True, earlier_steps=earlier)
@@ -360,6 +368,32 @@ def chat_section() -> None:
                                           "fallback_model": used if used and used != st.session_state.model else None})
         st.session_state.pending = r["pending_action"]
         adopt_draft(r["steps"])
+        st.rerun()
+
+
+def proposal_box() -> None:
+    """The agent's proposal waits here. Approve: it becomes the schedule at the top of the page
+    (still a draft; publishing is a separate step). Cancel: nothing changes."""
+    p = st.session_state.get("proposal")
+    d = tools.draft(p["draft_id"]) if p else None
+    if not d:
+        return
+    n = len(p["changes"])
+    what = "סידור חדש" if p["new"] else (f"שינוי של {n} משבצות" if n else "סידור בלי שינוי במשבצות")
+    st.info(f"הסוכן מציע {what} לשבוע {week_label(d['week'])}. הסידור למעלה לא ישתנה עד שתאשר.")
+    with st.expander("איך ייראה הסידור אחרי השינוי"):
+        st.markdown(board_html(d["week"], d["assign"], changed_cells(p["changes"])), unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    if c1.button("✅ אישור השינוי", key="approve_proposal", use_container_width=True, type="primary"):
+        st.session_state.draft_id = p["draft_id"]
+        st.session_state.changed = changed_cells(p["changes"])
+        st.session_state.move_result, st.session_state.proposal = None, None
+        st.session_state.messages.append({"role": "assistant", "content":
+                                          "אושר. השינוי נכנס לסידור כטיוטה. העובדים יראו אותו רק אחרי פרסום."})
+        st.rerun()
+    if c2.button("❌ ביטול", key="cancel_proposal", use_container_width=True):
+        st.session_state.proposal = None
+        st.session_state.messages.append({"role": "assistant", "content": "ההצעה בוטלה. הסידור נשאר כמו שהיה."})
         st.rerun()
 
 

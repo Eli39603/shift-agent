@@ -39,6 +39,12 @@ three shifts a day and alternating weekends. The people and their constraints ar
 | The manager moves someone by hand (Dana from Tuesday evening to Wednesday evening) | The move is kept as it is and the solver re-plans the rest of the week around it: whoever must change to keep every rule (8 hours rest, X's, shift targets) changes, and nobody else. Earlier moves in the same draft stay. The changed shifts are highlighted. |
 | "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if neither the week nor anyone's X's changed in the meantime. |
 
+**Nothing changes without the manager.** Every schedule the agent builds or changes comes back
+as a proposal under its answer, with the changed shifts listed and a preview. The schedule at the
+top of the page changes only when the manager clicks "approve" ("cancel" leaves it as it was), and
+the next request starts from the proposal still waiting, or from the approved schedule. Publishing
+to the employees is a second, separate confirmation.
+
 **Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
 phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
 with your own shifts highlighted. The X's go straight to the manager's availability page, which
