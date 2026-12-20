@@ -26,7 +26,7 @@ def test_get_week_published_with_history():
     r = tools.get_week("2026-12-13", employee="נועה")
     assert r["published"] is True
     assert all(row["name"] == "נועה שלום" for row in r["schedule"])
-    hist = r["employees"][0]["last_8_weeks"]
+    hist = r["employees"][0]["last_13_weeks"]
     assert hist["shifts"] >= hist["nights"] >= 0
 
 

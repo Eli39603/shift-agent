@@ -7,11 +7,12 @@ tools (tools.py), the UI and the tests all use the rules from here, so they cann
 
 from __future__ import annotations
 
-import csv
 import datetime as dt
 import difflib
 import json
 from pathlib import Path
+
+import storage
 
 DATA_DIR = Path(__file__).resolve().parent / "data"
 
@@ -40,18 +41,13 @@ ANCHOR_SUNDAY = dt.date(2026, 10, 25)   # weekend group A is on duty in this wee
 # ---------- data files ----------
 
 def read_csv(name: str) -> list[dict]:
-    path = DATA_DIR / name
-    if not path.exists():
-        return []
-    with open(path, encoding="utf-8", newline="") as f:
-        return list(csv.DictReader(f))
+    """A table as dicts of strings: the CSV in data/, or Supabase on the live app (storage.py)."""
+    return storage.read_rows(DATA_DIR, name)
 
 
-def write_csv(name: str, rows: list[dict], fields: list[str]) -> None:
-    with open(DATA_DIR / name, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields)
-        w.writeheader()
-        w.writerows(rows)
+def write_csv(name: str, rows: list[dict], fields: list[str], scope: dict | None = None) -> None:
+    """Save a whole table; `scope` names the rows that changed (see storage.write_rows)."""
+    storage.write_rows(DATA_DIR, name, rows, fields, scope)
 
 
 def meta() -> dict:
@@ -181,12 +177,17 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
            for d, s in sorted(marks, key=SLOT_INDEX.get)]
     mine = lambda r: in_week(r) and int(r["employee_id"]) == employee_id  # noqa: E731
     out = [r for r in rows[:at] if not mine(r)] + new + [r for r in rows[at:] if not mine(r)]
-    write_csv("availability.csv", out, ["employee_id", "date", "shift"])
     stamp = (now or dt.datetime.now()).isoformat(timespec="minutes")
     subs = [r for r in read_csv("submissions.csv")
             if not (int(r["employee_id"]) == employee_id and r["week"] == week.isoformat())]
     subs.append({"employee_id": employee_id, "week": week.isoformat(), "submitted_at": stamp})
-    write_csv("submissions.csv", subs, ["employee_id", "week", "submitted_at"])
+    try:
+        write_csv("availability.csv", out, ["employee_id", "date", "shift"],
+                  scope={"employee_id": employee_id, "date": (week.isoformat(), end.isoformat())})
+        write_csv("submissions.csv", subs, ["employee_id", "week", "submitted_at"],
+                  scope={"employee_id": employee_id, "week": week.isoformat()})
+    except storage.StorageError:
+        return {"error": "ההגשה לא נשמרה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
     return {"saved": True, "x_count": len(marks), "submitted_at": stamp}
 
 

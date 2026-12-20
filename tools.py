@@ -17,8 +17,9 @@ import itertools
 
 import core
 import solver
+import storage
 
-HISTORY_WEEKS = 8
+HISTORY_WEEKS = 13   # three months
 MAX_DRAFTS = 200     # drafts live in process memory; the oldest are dropped
 _DRAFTS: dict[str, dict] = {}
 _ids = itertools.count(1)
@@ -297,11 +298,15 @@ def publish_schedule(draft_id: str, note: str = "") -> dict:
     rows += [{"date": r["date"], "shift": r["shift"], "post": r["post"], "employee_id": r["employee_id"]}
              for r in _rows(assign, w)]
     rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), r["post"]))
-    core.write_csv("schedules.csv", rows, ["date", "shift", "post", "employee_id"])
     x_rows = [r for r in core.read_csv("availability.csv") if not in_week(r)]
     x_rows += [{"employee_id": e, "date": core.day_date(w, day).isoformat(), "shift": s}
                for e, day, s in sorted(d["x_set"], key=lambda k: (core.SLOT_INDEX[k[1:]], k[0]))]
     x_rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), int(r["employee_id"])))
-    core.write_csv("availability.csv", x_rows, ["employee_id", "date", "shift"])
+    scope = {"date": (w.isoformat(), end.isoformat())}
+    try:
+        core.write_csv("schedules.csv", rows, ["date", "shift", "post", "employee_id"], scope)
+        core.write_csv("availability.csv", x_rows, ["employee_id", "date", "shift"], scope)
+    except storage.StorageError:
+        return {"error": "הסידור לא נשמר: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
     return {"published": True, "week_start": w.isoformat(), "shifts": len(assign), "note": note[:300],
             "changes_applied": d["notes"]}

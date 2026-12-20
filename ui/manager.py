@@ -21,7 +21,7 @@ EXAMPLES = [
     "מי עובד בלילה ביום חמישי בשבוע הבא?",
     "יוסי לא יכול ביום ראשון בבוקר, תסדר מחליף.",
     "תבנה את השבוע של 27.12.",
-    "מי עשה הכי הרבה לילות בחודשיים האחרונים?",
+    "מי עשה הכי הרבה לילות בשלושת החודשים האחרונים?",
 ]
 HOME, AVAIL, FAIR = "home", "avail", "fair"
 NAV = [(HOME, "סידור השבוע", ":material/calendar_month:"), (AVAIL, "זמינות (X)", ":material/event_busy:"),
@@ -345,7 +345,7 @@ def availability_page() -> None:
 
 def fairness_page() -> None:
     week = st.session_state.week
-    page_header("הוגנות לאורך זמן", f"{tools.HISTORY_WEEKS} השבועות שלפני {week_label(week)}")
+    page_header("הוגנות לאורך זמן", f"שלושה חודשים ({tools.HISTORY_WEEKS} שבועות) לפני {week_label(week)}")
     hist = tools.history(week)
     df = pd.DataFrame([{"עובד": e["name"], "משמרות": hist[e["employee_id"]]["shifts"],
                         "לילות": hist[e["employee_id"]]["nights"],

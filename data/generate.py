@@ -5,7 +5,7 @@ shifts, weekend groups that alternate); the people and their X's are invented.
 
 - employees.csv     9 employees: 8 full-timers in weekend groups A and B, one student
 - availability.csv  the X's: (employee_id, date, shift) = cannot work that shift
-- schedules.csv     the published schedules of the 8 weeks before the planning week
+- schedules.csv     the published schedules of the 13 weeks (three months) before the planning week
 - meta.json         the week being planned ("next week")
 - accounts.csv      demo login codes for the employee app (synthetic, printed in the README)
 - submissions.csv   who sent their X sheet for a week, and when
@@ -19,6 +19,7 @@ Cases put in on purpose:
 
 import datetime as dt
 import json
+import os
 import random
 import sys
 from pathlib import Path
@@ -29,9 +30,11 @@ sys.path.insert(0, str(ROOT))
 import core  # noqa: E402
 import solver  # noqa: E402
 
+os.environ.pop("STORAGE", None)   # always writes the local files in data/, never Supabase
+
 SEED = 42
 PLANNING_WEEK = dt.date(2026, 12, 20)
-HISTORY_WEEKS = 8
+HISTORY_WEEKS = 13   # three months
 
 EMPLOYEES = [
     (1, "דנה כהן", "full", "A"), (2, "יוסי לוי", "full", "A"), (3, "אבי מזרחי", "full", "A"),

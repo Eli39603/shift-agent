@@ -57,7 +57,7 @@ flowchart LR
     T --> S[CP-SAT solver<br/>solver.py]
     T --> C[Rules: validate<br/>core.py]
     S --> C
-    T --> D[(CSV data<br/>data/)]
+    T --> D[(Data: CSV locally<br/>Supabase on the live app)]
     UI -->|confirm ✅| P[publish_schedule]
     P --> D
 ```
@@ -123,30 +123,42 @@ python eval/run_eval.py --model gemini-3.1-flash-lite --set heldout
 python eval/report.py                                            # results.md + wilson.png
 ```
 
-`python data/generate.py` recreates the synthetic data (seed 42).
+`python data/generate.py` recreates the synthetic data (seed 42): 9 employees and the three
+months of published schedules before the planning week.
+
+Data storage. Locally everything is in the CSV files in `data/`. The live app keeps the three
+tables that change while it runs (`availability`: the X's, `submissions`, `schedules`) in
+Supabase, so X's that employees send and published schedules survive a restart. To set it up:
+run `supabase/schema.sql` in the project's SQL editor, put `STORAGE=supabase`, `SUPABASE_URL`
+and `SUPABASE_KEY` (the secret key) in `.env` or in Streamlit Secrets, and copy the synthetic
+data with `python supabase/seed.py` (run it again to reset the demo). A write replaces only the
+rows it owns, such as one employee's X's for one week, so two employees who send at the same
+time do not overwrite each other. Tests and the evaluation always use the local CSV files.
 
 ## Repository
 
 | Path | Contents |
 |---|---|
 | `core.py` | Domain constants, data access, `validate()`: every rule |
+| `storage.py` | CSV or Supabase backend for the tables that change at run time |
 | `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
 | `tools.py` | The four agent tools and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
 | `ui/` | `manager.py` (schedule, chat, X sheets, fairness), `employee.py` (phone: X sheet, my shifts), `style.py` (shared look) |
-| `data/` | Synthetic employees, X marks, 8 published weeks, demo login codes, who sent their X sheet |
-| `tests/` | 84 tests: rules and solver, tools, agent loop with a fake model, scorer |
+| `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet |
+| `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
+| `tests/` | 93 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 
 ## Limitations
 
-- Drafts live in process memory, and on Streamlit Community Cloud the CSV files (including X's
-  that employees send) are reset when the app restarts. A real deployment needs a database and
-  real logins; the 4-digit codes are a demo switch.
+- Drafts live in process memory: a restart drops a draft that was not published yet. X's,
+  submissions and published schedules are kept in Supabase.
+- The 4-digit codes are a demo switch, not real logins.
 - The rules are those of one workplace. Holidays and personal preferences are out of scope.
-- Fairness over time (nights and weekends over the last 8 weeks) is shown, but the solver does not
+- Fairness over time (nights and weekends over the last three months) is shown, but the solver does not
   yet balance it. That is the next step.
 
 Course project: LLMs and AI agents, Ariel University, 2026–27.

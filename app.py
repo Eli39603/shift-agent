@@ -15,6 +15,7 @@ import os
 import streamlit as st
 
 import core
+import storage
 from ui import employee, manager, style
 
 st.set_page_config(page_title="סידור משמרות", page_icon="🛡️", layout="wide")
@@ -61,10 +62,13 @@ def login() -> None:
 
 
 user = st.session_state.get("user")
-if user is None:
-    login()
-elif user["role"] == "manager":
-    manager.run(logout_button)
-else:
-    employee.run(core.employee_by_id()[user["employee_id"]], logout_button)
+try:
+    if user is None:
+        login()
+    elif user["role"] == "manager":
+        manager.run(logout_button)
+    else:
+        employee.run(core.employee_by_id()[user["employee_id"]], logout_button)
+except storage.StorageError:
+    st.error("אין חיבור למאגר הנתונים (Supabase) כרגע. כדאי לרענן את הדף בעוד דקה.")
 style.footer()

@@ -91,7 +91,8 @@ TOOL_SCHEMAS = [
     {"type": "function", "function": {
         "name": "get_week",
         "description": ("Read a week: employees, their targets and X's, the weekend group on duty, the published "
-                        "schedule (if any) and each employee's shifts, nights and weekend shifts in the last 8 weeks."),
+                        "schedule (if any) and "
+                        "each employee's shifts, nights and weekend shifts in the last three months."),
         "parameters": {"type": "object", "properties": {
             "week": {"type": "string", "description": "'next' (default) or any date YYYY-MM-DD in the week"},
             "employee": {"type": "string", "description": "Only this employee (name or first name)"}},

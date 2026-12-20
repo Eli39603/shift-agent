@@ -10,6 +10,7 @@ A 429 or a provider error is retried; if it persists the run stops cleanly and t
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -21,6 +22,8 @@ sys.path.insert(0, str(ROOT / "eval"))
 import scoring  # noqa: E402
 
 import agent  # noqa: E402  (loads .env)
+
+os.environ.pop("STORAGE", None)   # the evaluation always runs on the local CSV files, never Supabase
 
 SETS = {"dev": (ROOT / "eval" / "questions.json", ROOT / "eval" / "results"),
         "heldout": (ROOT / "eval" / "heldout.json", ROOT / "eval" / "results" / "heldout")}
