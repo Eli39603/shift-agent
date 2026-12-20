@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="ShiftPlanner: סוכן AI שבונה ומתקן סידור משמרות שבועי לחברת אבטחה, עם פותר אופטימיזציה ובדיקת כללים בקוד.">
+  <title>ShiftPlanner: סוכן AI לסידור משמרות</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
+
+  <style>
+    :root { --teal: #0F6E56; --teal-dark: #085041; --teal-light: #E1F5EE; --navy: #1F2A44; --muted: #5F6B7A; }
+    body { font-family: 'Heebo', sans-serif; color: var(--navy); }
+    .title, .subtitle { font-family: 'Heebo', sans-serif; color: var(--navy); }
+    .hero.is-brand { background: linear-gradient(160deg, var(--teal-dark), var(--teal)); }
+    .hero.is-brand .title, .hero.is-brand .subtitle, .hero.is-brand .authors { color: #fff; }
+    .publication-title { font-weight: 800; }
+    .authors { font-size: 1.15rem; margin-top: .6rem; }
+    .authors .affil { display: block; font-size: .95rem; opacity: .85; margin-top: .2rem; }
+    .link-block .button { margin: .25rem; font-weight: 500; }
+    .button.is-dark { background-color: #1F2A44; }
+    .button.is-light-outline { background: transparent; border: 1px solid rgba(255,255,255,.7); color: #fff; }
+    .wake-note { font-size: .9rem; color: #fff; opacity: .9; margin-top: .8rem; }
+    .section { padding: 2.5rem 1.5rem; }
+    .section h2.title { border-bottom: 3px solid var(--teal); display: inline-block; padding-bottom: .2rem; margin-bottom: 1.2rem; }
+    .content p, .content li { line-height: 1.75; font-size: 1.05rem; }
+    .video-placeholder { background: #F2F4F3; border: 2px dashed #B8C2BE; border-radius: 12px; aspect-ratio: 16 / 9;
+                         display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.1rem; }
+    .video-wrap { position: relative; aspect-ratio: 16 / 9; }
+    .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 12px; }
+    figure.shot img { border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
+    figure figcaption { color: var(--muted); font-size: .9rem; margin-top: .5rem; text-align: center; }
+    .stat { background: var(--teal-light); border-radius: 12px; padding: 1rem; text-align: center; height: 100%; }
+    .stat .num { font-size: 1.8rem; font-weight: 800; color: var(--teal-dark); direction: ltr; }
+    .stat .lbl { color: var(--muted); font-size: .95rem; }
+    table.table td, table.table th { vertical-align: middle; }
+    .ltr { direction: ltr; unicode-bidi: embed; display: inline-block; }
+    code { direction: ltr; unicode-bidi: embed; color: var(--teal-dark); background: var(--teal-light); }
+    .chosen { background: var(--teal-light) !important; font-weight: 700; }
+    .content ol.flow { counter-reset: step; list-style: none; margin-right: 0; padding-right: 0; }
+    .flow li { counter-increment: step; position: relative; padding-right: 2.6rem; margin-bottom: .7rem; }
+    .flow li::before { content: counter(step); position: absolute; right: 0; top: .1rem; width: 1.9rem; height: 1.9rem;
+                       border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; display: flex;
+                       align-items: center; justify-content: center; }
+    .card { border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.06); height: 100%; }
+    .card .card-content h3 { font-weight: 700; margin-bottom: .4rem; color: var(--teal-dark); }
+    footer.footer { background: #F6F7F7; padding: 2rem 1.5rem; }
+    footer .content p { font-size: .9rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+<!-- Hero -->
+<section class="hero is-brand">
+  <div class="hero-body">
+    <div class="container has-text-centered">
+      <h1 class="title is-1 publication-title">ShiftPlanner</h1>
+      <h2 class="subtitle is-3">סוכן AI לסידור משמרות שבועי</h2>
+      <div class="authors">
+        אלירן לוי · זנה עבד אלחי · נסיה ברוכי
+        <span class="affil">קורס מודלי שפה וסוכנים ממוחשבים · אוניברסיטת אריאל · 2026–27</span>
+      </div>
+
+      <div class="link-block" style="margin-top: 1.4rem;">
+        <a class="button is-white is-rounded" href="https://shiftplanner-agent.streamlit.app" target="_blank" rel="noopener">▶&nbsp; האפליקציה החיה</a>
+        <a class="button is-dark is-rounded" href="https://github.com/Eli39603/shift-agent" target="_blank" rel="noopener">הקוד ב-GitHub</a>
+        <a class="button is-light-outline is-rounded" href="#" title="הדוח יעלה כאן">הדוח (PDF)</a>
+        <a class="button is-light-outline is-rounded" href="#video">הסרטון</a>
+      </div>
+      <p class="wake-note">בגרסה החינמית האפליקציה "נרדמת" אחרי זמן בלי שימוש. הטעינה הראשונה יכולה לקחת דקה, וזו לא תקלה.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Video -->
+<section class="section" id="video">
+  <div class="container is-max-desktop">
+    <div class="has-text-centered"><h2 class="title is-3">סרטון דמו</h2></div>
+    <!-- כשהסרטון מוכן: למחוק את ה-div של video-placeholder, ולהחזיר את ה-div של video-wrap עם הקישור מיוטיוב
+    <div class="video-wrap"><iframe src="https://www.youtube.com/embed/VIDEO_ID" allowfullscreen></iframe></div>
+    -->
+    <div class="video-placeholder">הסרטון יעלה כאן</div>
+  </div>
+</section>
+
+<!-- Problem -->
+<section class="section" style="background:#FAFBFB;">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">הבעיה</h2>
+    <div class="content">
+      <p>
+        מנהל המשמרות בחברת אבטחה ששומרת על יישוב בונה כל שבוע סידור לשתי עמדות, חמ"ל וסיור, בשלוש משמרות ביום.
+        יש 9 עובדים: 8 במשרה מלאה בשתי קבוצות סוף שבוע שמתחלפות, ועוד סטודנט.
+        בשבוע יש 42 משבצות, ובדיוק 42 משמרות שהעובדים צריכים לעשות, כך שאין שום מרווח.
+      </p>
+      <p>
+        הכללים תלויים זה בזה: 8 שעות מנוחה בין משמרות (כולל מוצאי שבת וראשון בבוקר), עד 5 סימוני X לעובד בשבוע,
+        וצוותי סוף שבוע. הודעת מחלה אחת יכולה לגרור שרשרת של החלפות, ויש שבועות שאי אפשר לאייש בכלל.
+        מקום העבודה אמיתי; האנשים והנתונים בדויים.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- Solution -->
+<section class="section">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">הפתרון</h2>
+    <div class="content">
+      <p>
+        המנהל כותב בעברית רגילה, למשל "דנה לא יכולה ביום שלישי" או "עומר חולה מחר, תסדר מחדש עם כמה שפחות שינויים".
+        הסוכן מתרגם את הבקשה לקריאות לכלים. <strong>המודל אף פעם לא בונה סידור בעצמו:</strong> פותר אופטימיזציה
+        (CP-SAT של OR-Tools) בונה אותו, כל כלל נבדק בקוד, והמנהל רואה בדיוק מה השתנה.
+        שום דבר לא משתנה ולא מתפרסם בלי אישור של המנהל.
+      </p>
+    </div>
+    <figure class="shot">
+      <img src="screenshot.jpg" alt="הסידור השבועי באפליקציה, אחרי בקשה בצ'אט">
+      <figcaption>מסך המנהל: הסידור השבועי, והשיחה עם הסוכן</figcaption>
+    </figure>
+
+    <div class="columns is-multiline" style="margin-top: 1.5rem;">
+      <div class="column is-half"><div class="card"><div class="card-content">
+        <h3>מנהל המשמרות</h3>
+        <p>בונה ומתקן את השבוע בצ'אט, מזיז עובד ידנית והפותר מסדר את השאר, מאשר בקשות שינוי ומפרסם.
+           רואה מי הגיש X'ים, היסטוריה של שלושה חודשים והוגנות לאורך זמן.</p>
+      </div></div></div>
+      <div class="column is-half"><div class="card"><div class="card-content">
+        <h3>העובדים, מהטלפון</h3>
+        <p>מסמנים X'ים לשבוע הבא עד יום שלישי, רואים את הסידור עם המשמרות שלהם מודגשות,
+           ומבקשים שינוי עד יומיים לפני משמרת. התשובה של המנהל קופצת להם כהתראה.</p>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- How it works -->
+<section class="section" style="background:#FAFBFB;">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">איך זה עובד</h2>
+    <div class="content">
+      <ol class="flow">
+        <li>המנהל כותב בקשה בעברית בצ'אט.</li>
+        <li>לולאת הסוכן שולחת למודל השפה את הבקשה, את ההיסטוריה ואת הגדרות הכלים. המודל מחליט איזה כלי להפעיל ועם אילו ארגומנטים.</li>
+        <li>הכלי רץ בקוד: קורא נתונים, מריץ את הפותר או בודק כללים, ומחזיר JSON. בשגיאה הוא מחזיר הסבר, ולא נופל.</li>
+        <li>המודל קורא את התוצאה וממשיך עד שיש תשובה. כל הצעדים גלויים למנהל באזור נפתח.</li>
+        <li>סידור חדש מגיע כהצעה. הוא נכנס רק כשהמנהל לוחץ "אישור", ומתפרסם לעובדים רק אחרי אישור נוסף.</li>
+      </ol>
+    </div>
+
+    <table class="table is-fullwidth is-striped">
+      <thead><tr><th>כלי</th><th>מה הוא עושה</th><th>כותב לנתונים?</th></tr></thead>
+      <tbody>
+        <tr><td><code>get_week</code></td><td>מחזיר את מצב השבוע: הסידור, ה-X'ים, היעדים וקבוצת סוף השבוע. עונה על שאלות כמו "מי עובד בלילה ביום חמישי?"</td><td>לא</td></tr>
+        <tr><td><code>solve_schedule</code></td><td>מריץ את הפותר: בונה שבוע, או מסדר מחדש עם כמה שפחות שינויים. כשאין פתרון, מסביר איזו משמרת לא מתכסה וממי לבקש לוותר על X.</td><td>לא (טיוטה)</td></tr>
+        <tr><td><code>validate_schedule</code></td><td>בודק החלפה ידנית מול כל הכללים, למשל "תשים את דנה במקום יוסי ביום ראשון בבוקר".</td><td>לא</td></tr>
+        <tr><td><code>publish_schedule</code></td><td>מפרסם את הסידור לעובדים. הסוכן לא מריץ אותו לבד: הוא חוזר כפעולה שממתינה לאישור המנהל.</td><td><strong>כן</strong>, אחרי ✅</td></tr>
+      </tbody>
+    </table>
+    <p class="has-text-grey">
+      הנתונים נשמרים ב-Supabase באתר החי (קובצי CSV כשמריצים מקומית). המודל מוגדר בהגדרות, ואפשר להחליף אותו מסרגל הצד:
+      Gemini דרך Google AI Studio, ו-OpenRouter כגיבוי כשמגיעים למגבלת הקצב.
+    </p>
+  </div>
+</section>
+
+<!-- Results -->
+<section class="section" id="results">
+  <div class="container is-max-desktop">
+    <h2 class="title is-3">תוצאות: השוואה בין מודלים</h2>
+    <div class="content">
+      <p>
+        סט פיתוח של 32 שאלות (14 רגילות, 10 מקרי קצה, 8 שבהן צריך לשאול או לסרב), וסט מבחן של 12 שאלות שנכתב אחרי התיקון
+        האחרון והורץ פעם אחת. כל שאלה רצה בשיחה חדשה, ומה נכון נקבע בקוד, מול הנתונים והטיוטות שהכלים בנו.
+      </p>
+    </div>
+
+    <div class="columns">
+      <div class="column"><div class="stat"><div class="num">32/32</div><div class="lbl">סט פיתוח, המודל שנבחר</div></div></div>
+      <div class="column"><div class="stat"><div class="num">[0.89, 1.00]</div><div class="lbl">רווח וילסון 95%</div></div></div>
+      <div class="column"><div class="stat"><div class="num">12/12</div><div class="lbl">סט מבחן · <span class="ltr">[0.76, 1.00]</span></div></div></div>
+    </div>
+
+    <table class="table is-fullwidth">
+      <thead><tr><th>מודל</th><th>c/R</th><th>רווח וילסון 95%</th><th>רגילות</th><th>מקרי קצה</th><th>לשאול / לסרב</th></tr></thead>
+      <tbody>
+        <tr class="chosen"><td><span class="ltr">gemini-3.1-flash-lite</span> (נבחר)</td><td><span class="ltr">32/32</span></td><td><span class="ltr">[0.89, 1.00]</span></td><td><span class="ltr">14/14</span></td><td><span class="ltr">10/10</span></td><td><span class="ltr">8/8</span></td></tr>
+        <tr><td><span class="ltr">gemini-3.5-flash-lite</span></td><td><span class="ltr">30/32</span></td><td><span class="ltr">[0.80, 0.98]</span></td><td><span class="ltr">14/14</span></td><td><span class="ltr">9/10</span></td><td><span class="ltr">7/8</span></td></tr>
+      </tbody>
+    </table>
+
+    <figure>
+      <img src="https://raw.githubusercontent.com/Eli39603/shift-agent/main/eval/wilson.png" alt="אחוז ההצלחה של כל מודל עם רווח וילסון 95%">
+      <figcaption>אחוז ההצלחה של כל מודל, עם רווח וילסון 95% כקו שגיאה</figcaption>
+    </figure>
+
+    <div class="content">
+      <p>
+        <strong>איזה מודל נבחר:</strong> הרווחים של שני המודלים כמעט חופפים, ולכן בסט בגודל הזה אי אפשר לקבוע שאחד מהם טוב יותר.
+        בחרנו ב-<span class="ltr">gemini-3.1-flash-lite</span> לפי עלות וזמינות. שני הכשלים של המודל השני היו
+        תשובה לא מדויקת (סיבה שגויה לסירוב, ותשובה במקום שאלת הבהרה). ריצה מלאה של סט הפיתוח היא כ-62 קריאות,
+        מתוך מכסה חינמית של 500 ביום.
+      </p>
+      <p>
+        <strong>מה למדנו:</strong> כשיש שני עובדים בשם יוסי, המודל לפעמים בחר אחד מהם בעצמו, למרות שהפרומפט אמר לשאול.
+        ההערכה תפסה את זה, ותיקנו את זה בקוד: שם מלא שהמנהל לא כתב מחזיר את רשימת המועמדים במקום להריץ את הכלי.
+        את מה שחייב לקרות תמיד, אוכפים בקוד ולא בפרומפט.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer class="footer">
+  <div class="container is-max-desktop">
+    <div class="content has-text-centered">
+      <p>
+        <a href="https://shiftplanner-agent.streamlit.app">האפליקציה</a> ·
+        <a href="https://github.com/Eli39603/shift-agent">הקוד</a> ·
+        נתונים סינתטיים: המבנה לפי חברת אבטחה אמיתית, האנשים והסימונים בדויים.
+      </p>
+      <p dir="ltr">
+        Website template borrowed from <a href="https://nerfies.github.io" target="_blank" rel="noopener">Nerfies</a>,
+        licensed under a <a href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">Creative Commons
+        Attribution-ShareAlike 4.0 International License</a>.
+      </p>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
