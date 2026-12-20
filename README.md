@@ -1,5 +1,7 @@
 # ShiftPlanner: an AI agent for weekly shift scheduling
 
+[עברית](README.he.md)
+
 [![tests](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Eli39603/shift-agent/actions/workflows/tests.yml)
 
 **Live demo:** https://shiftplanner-agent.streamlit.app (free tier: the first load after a quiet period can take a minute)
@@ -58,8 +60,8 @@ nights, weekend shifts). The employee sees their own shifts highlighted on the b
 of their shifts and nights over the whole period.
 
 **Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
-phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
-with your own shifts highlighted. The X's go straight to the manager's availability page, which
+phone screen that opens on a menu: next week's X's (tap up to 5 shifts you can't work, send),
+a change request, the schedule with your own shifts highlighted, and history. The X's go straight to the manager's availability page, which
 shows who has sent their sheet and who hasn't.
 
 **The weekly cycle.** Employees send and change their X's until Tuesday 23:59; on Wednesday the
@@ -121,7 +123,7 @@ On this task the two models cannot be told apart: the intervals overlap almost e
 sets were run again after the history grew to three months (v6); 3.5-flash-lite missed two
 development questions it had passed before (details in [eval/README.md](eval/README.md)), so
 3.1-flash-lite stays the default. The
-choice between them is cost and availability, and 3.1-flash-lite is the default. A full run of the
+choice between them is cost and availability. A full run of the
 development set takes about 61 calls against a free quota of 500 a day.
 
 Both models started at 31/32 on the development set. Four documented iterations (v1→v4) fixed the
@@ -155,9 +157,9 @@ python eval/report.py                                            # results.md + 
 `python data/generate.py` recreates the synthetic data (seed 42): 9 employees and the three
 months of published schedules before the planning week.
 
-Data storage. Locally everything is in the CSV files in `data/`. The live app keeps the three
-tables that change while it runs (`availability`: the X's, `submissions`, `schedules`) in
-Supabase, so X's that employees send and published schedules survive a restart. To set it up:
+Data storage. Locally everything is in the CSV files in `data/`. The live app keeps the four
+tables that change while it runs (`availability`: the X's, `submissions`, `schedules`, `requests`:
+the change requests) in Supabase, so X's that employees send and published schedules survive a restart. To set it up:
 run `supabase/schema.sql` in the project's SQL editor, put `STORAGE=supabase`, `SUPABASE_URL`
 and `SUPABASE_KEY` (the secret key) in `.env` or in Streamlit Secrets, and copy the synthetic
 data with `python supabase/seed.py` (run it again to reset the demo). A write replaces only the
@@ -184,7 +186,7 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 ## Limitations
 
 - Drafts live in process memory: a restart drops a draft that was not published yet. X's,
-  submissions and published schedules are kept in Supabase.
+  submissions, published schedules and change requests are kept in Supabase.
 - The 4-digit codes are a demo switch, not real logins.
 - The rules are those of one workplace. Holidays and personal preferences are out of scope.
 - Fairness over time (nights and weekends over the last three months) is shown, but the solver does not

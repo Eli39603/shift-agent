@@ -203,6 +203,13 @@ def _menu(emp: dict, next_week: dt.date, shown: dt.date | None) -> None:
             st.caption(hint)
 
 
+def _back(key: str, primary: bool = False) -> None:
+    """Back to the menu: at the top of every page, and a wide one at the bottom (on a phone the
+    top one is out of sight after scrolling)."""
+    st.button("חזרה לתפריט", icon=":material/arrow_forward:", on_click=_go, args=(MENU,), key=key,
+              type="primary" if primary else "secondary", use_container_width=primary)
+
+
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
     _alerts(emp["employee_id"])
@@ -211,14 +218,16 @@ def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page = st.session_state.setdefault("emp_page", MENU)
     if page == MENU:
         _menu(emp, next_week, shown)
-    else:
-        st.button("חזרה לתפריט", icon=":material/arrow_forward:", on_click=_go, args=(MENU,), key="back")
-        if page == XS:
-            _x_sheet(emp, next_week)
-        elif page == CHANGE:
-            _change_request(emp, shown)
-        elif page == SCHEDULE:
-            _my_schedule(emp, shown)
-        elif page == HISTORY:
-            _history(emp)
-    logout()
+        logout()
+        return
+    _back("back_top")
+    if page == XS:
+        _x_sheet(emp, next_week)
+    elif page == CHANGE:
+        _change_request(emp, shown)
+    elif page == SCHEDULE:
+        _my_schedule(emp, shown)
+    elif page == HISTORY:
+        _history(emp)
+    st.divider()
+    _back("back_bottom", primary=True)
