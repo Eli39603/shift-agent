@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import difflib
 import json
+import os
 from pathlib import Path
 
 import storage
@@ -36,6 +37,11 @@ TARGETS = {"full": {"on": 8, "off": 2}, "student": {"on": 2, "off": 2}}
 MAX_EXTRA = 2          # hard cap: target + 2 shifts (a 6th or 7th shift happens, more does not)
 MAX_X_PER_WEEK = 5     # each employee may mark up to 5 shifts as unavailable (the X sheet)
 ANCHOR_SUNDAY = dt.date(2026, 10, 25)   # weekend group A is on duty in this week
+# The weekly cycle: employees send and change their X's until the end of Tuesday; on Wednesday the
+# manager publishes next week's schedule. Days before the Sunday the planned week starts:
+SUBMIT_UNTIL_DAYS_BEFORE = 5   # Tuesday
+PUBLISH_DAYS_BEFORE = 4        # Wednesday
+DAY_NAME_HE = ("שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון")   # by date.weekday()
 
 
 # ---------- data files ----------
@@ -78,6 +84,40 @@ def parse_week(value) -> dt.date:
 
 def day_date(week: dt.date, day: str) -> dt.date:
     return week + dt.timedelta(days=DAYS.index(day))
+
+
+# ---------- the weekly cycle: send X's until Tuesday, publish on Wednesday ----------
+
+def current_time() -> dt.datetime:
+    """The app's clock. The synthetic data is set in December 2026, so the demo runs at a fixed
+    time (meta.json "now", or DEMO_NOW in the environment); without one, the real time."""
+    value = os.getenv("DEMO_NOW") or meta().get("now")
+    return dt.datetime.fromisoformat(value) if value else dt.datetime.now()
+
+
+def submit_deadline(week: dt.date) -> dt.datetime:
+    """The last moment to send or change X's for `week`: Tuesday 23:59 before it."""
+    day = week - dt.timedelta(days=SUBMIT_UNTIL_DAYS_BEFORE)
+    return dt.datetime.combine(day, dt.time(23, 59))
+
+
+def publish_day(week: dt.date) -> dt.date:
+    """The Wednesday the schedule of `week` comes out."""
+    return week - dt.timedelta(days=PUBLISH_DAYS_BEFORE)
+
+
+def submission_open(week: dt.date, at: dt.datetime | None = None) -> bool:
+    return (at or current_time()) <= submit_deadline(week) and not published(week)
+
+
+def deadline_text(week: dt.date) -> str:
+    d = submit_deadline(week)
+    return f"יום {DAY_NAME_HE[d.weekday()]} {d:%d.%m} ב-{d:%H:%M}"
+
+
+def publish_text(week: dt.date) -> str:
+    p = publish_day(week)
+    return f"יום {DAY_NAME_HE[p.weekday()]} {p:%d.%m}"
 
 
 def weekend_group(week: dt.date) -> str:
@@ -156,7 +196,8 @@ def submissions(week: dt.date) -> dict[int, str]:
 def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
                  now: dt.datetime | None = None) -> dict:
     """An employee sends their X sheet: `marks` = {(day, shift)} replaces their X's for the week.
-    Refused once the week is published (from then on, changes go through the manager)."""
+    Open until Tuesday 23:59 before the week; refused after that or once the week is published
+    (from then on, changes go through the manager). `now` defaults to current_time()."""
     if employee_id not in employee_by_id():
         return {"error": f"אין עובד עם מספר {employee_id}"}
     bad = [m for m in marks if m not in SLOT_INDEX]
@@ -166,6 +207,10 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
         return {"error": f"אפשר לסמן עד {MAX_X_PER_WEEK} X'ים בשבוע (סומנו {len(marks)})"}
     if published(week):
         return {"error": "הסידור לשבוע הזה כבר יצא. לשינוי צריך לדבר עם מנהל המשמרות."}
+    when = now or current_time()
+    if when > submit_deadline(week):
+        return {"error": f"ההגשה לשבוע הזה נסגרה ב{deadline_text(week)}. "
+                         "לשינוי צריך לדבר עם מנהל המשמרות."}
     # The file is grouped by week, then employee: put the new rows where this employee's rows of
     # the week stand, so a save changes only that employee's lines.
     end = week + dt.timedelta(days=7)
@@ -177,7 +222,7 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
            for d, s in sorted(marks, key=SLOT_INDEX.get)]
     mine = lambda r: in_week(r) and int(r["employee_id"]) == employee_id  # noqa: E731
     out = [r for r in rows[:at] if not mine(r)] + new + [r for r in rows[at:] if not mine(r)]
-    stamp = (now or dt.datetime.now()).isoformat(timespec="minutes")
+    stamp = when.isoformat(timespec="minutes")
     subs = [r for r in read_csv("submissions.csv")
             if not (int(r["employee_id"]) == employee_id and r["week"] == week.isoformat())]
     subs.append({"employee_id": employee_id, "week": week.isoformat(), "submitted_at": stamp})

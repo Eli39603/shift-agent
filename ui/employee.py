@@ -25,11 +25,19 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
 
     sent = core.submissions(week).get(eid)
     current = {(d, s) for (e, d, s) in core.unavailable(week) if e == eid}
+    deadline, out = core.deadline_text(week), core.publish_text(week)
+    if not core.submission_open(week):
+        st.info(f"ההגשה לשבוע הזה נסגרה ב{deadline}. הסידור יוצא ב{out}.")
+        if current:
+            st.caption("ה-X'ים שלך: " + ", ".join(
+                f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" for d, s in sorted(current, key=core.SLOT_INDEX.get)))
+        return
     if sent:
-        st.success(f"הוגש ב-{dt.datetime.fromisoformat(sent):%d.%m, %H:%M}. אפשר לשנות ולהגיש שוב עד שהסידור יוצא.")
+        st.success(f"הוגש ב-{dt.datetime.fromisoformat(sent):%d.%m, %H:%M}. אפשר לשנות ולהגיש שוב עד {deadline}.")
     else:
-        st.warning("עוד לא הגשת X'ים לשבוע הזה.")
-    st.caption(f"סמנו X על המשמרות שאתם לא יכולים לעבוד בהן. עד {core.MAX_X_PER_WEEK} בשבוע.")
+        st.warning(f"עוד לא הגשת X'ים לשבוע הזה. ההגשה פתוחה עד {deadline}.")
+    st.caption(f"סמנו X על המשמרות שאתם לא יכולים לעבוד בהן. עד {core.MAX_X_PER_WEEK} בשבוע. "
+               f"הסידור יוצא ב{out}.")
 
     marks = set()
     for d in core.DAYS:
@@ -74,5 +82,5 @@ def _my_schedule(emp: dict, today: dt.date) -> None:
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
     page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
     _x_sheet(emp, core.parse_week("next"))
-    _my_schedule(emp, today or dt.date.today())
+    _my_schedule(emp, today or core.current_time().date())
     logout()

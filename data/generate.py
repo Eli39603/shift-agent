@@ -6,7 +6,7 @@ shifts, weekend groups that alternate); the people and their X's are invented.
 - employees.csv     9 employees: 8 full-timers in weekend groups A and B, one student
 - availability.csv  the X's: (employee_id, date, shift) = cannot work that shift
 - schedules.csv     the published schedules of the 13 weeks (three months) before the planning week
-- meta.json         the week being planned ("next week")
+- meta.json         the week being planned ("next week") and the demo clock (Monday 14.12.2026)
 - accounts.csv      demo login codes for the employee app (synthetic, printed in the README)
 - submissions.csv   who sent their X sheet for a week, and when
 
@@ -34,6 +34,7 @@ os.environ.pop("STORAGE", None)   # always writes the local files in data/, neve
 
 SEED = 42
 PLANNING_WEEK = dt.date(2026, 12, 20)
+DEMO_NOW = "2026-12-14T18:00"   # Monday evening: X sheets for 20.12 are open until Tuesday 23:59
 HISTORY_WEEKS = 13   # three months
 
 EMPLOYEES = [
@@ -81,11 +82,12 @@ def write_accounts() -> None:
 
 
 def write_submissions() -> None:
-    at = lambda w: (w - dt.timedelta(days=3)).isoformat() + "T20:00"  # noqa: E731  (Thursday before)
+    # sent on Sunday and Monday evening, before the demo clock (Monday 18:00)
+    at = lambda e: f"2026-12-{13 + e % 2}T{8 + e:02d}:00"  # noqa: E731
     nxt = PLANNING_WEEK + dt.timedelta(weeks=1)
-    rows = [{"employee_id": e, "week": PLANNING_WEEK.isoformat(), "submitted_at": at(PLANNING_WEEK)}
+    rows = [{"employee_id": e, "week": PLANNING_WEEK.isoformat(), "submitted_at": at(e)}
             for e, *_ in EMPLOYEES if e != 8]
-    rows += [{"employee_id": e, "week": nxt.isoformat(), "submitted_at": at(nxt)} for e, *_ in EMPLOYEES]
+    rows += [{"employee_id": e, "week": nxt.isoformat(), "submitted_at": at(e)} for e, *_ in EMPLOYEES]
     core.write_csv("submissions.csv", rows, ["employee_id", "week", "submitted_at"])
 
 
@@ -96,7 +98,8 @@ def main() -> None:
                    ["employee_id", "name", "employment", "weekend_group"])
     core.write_csv("availability.csv", [], ["employee_id", "date", "shift"])
     core.write_csv("schedules.csv", [], ["date", "shift", "post", "employee_id"])
-    (core.DATA_DIR / "meta.json").write_text(json.dumps({"planning_week": PLANNING_WEEK.isoformat(), "seed": SEED},
+    (core.DATA_DIR / "meta.json").write_text(json.dumps({"planning_week": PLANNING_WEEK.isoformat(), "now": DEMO_NOW,
+                                                         "seed": SEED},
                                                         indent=2) + "\n", encoding="utf-8")
 
     availability, schedules = [], []

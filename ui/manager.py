@@ -216,8 +216,13 @@ def home_page() -> None:
 
     if not pub:
         missing = [e["name"].split()[0] for e in core.employees() if e["employee_id"] not in core.submissions(week)]
-        if missing:
-            st.info(f"עוד לא הגישו X'ים לשבוע הזה: {', '.join(missing)}. הפרטים בדף \"זמינות (X)\".")
+        not_sent = f" עוד לא הגישו: {', '.join(missing)}." if missing else " כולם הגישו."
+        if core.submission_open(week):
+            st.info(f"הגשת X'ים פתוחה עד {core.deadline_text(week)}, והסידור יוצא ב{core.publish_text(week)}."
+                    + not_sent)
+        else:
+            st.info(f"ההגשה נסגרה ב{core.deadline_text(week)}. הסידור צריך לצאת ב{core.publish_text(week)}."
+                    + not_sent)
     check = core.validate(week, assign, x_set) if assign else None
     group = core.weekend_group(week)
     members = ", ".join(e["name"].split()[0] for e in core.employees() if e["weekend_group"] == group)
@@ -251,6 +256,8 @@ def home_page() -> None:
         else:
             st.session_state.infeasible = r if r.get("status") == "infeasible" else None
         st.rerun()
+    if d and core.submission_open(week):
+        st.caption(f"ההגשה לעובדים פתוחה עד {core.deadline_text(week)}. פרסום לפני כן סוגר אותה.")
     if d and c2.button("פרסום הסידור", icon=":material/check_circle:", type="primary", use_container_width=True):
         st.session_state.pending = {"tool": "publish_schedule", "args": {"draft_id": st.session_state.draft_id}}
     if assign:
@@ -321,7 +328,8 @@ def chat_section() -> None:
 def availability_page() -> None:
     week = st.session_state.week
     x_set = core.unavailable(week)
-    page_header(f"זמינות · {week_label(week)}", f"כל עובד מגיש עד {core.MAX_X_PER_WEEK} X'ים בשבוע מהנייד")
+    page_header(f"זמינות · {week_label(week)}",
+                f"כל עובד מגיש עד {core.MAX_X_PER_WEEK} X'ים מהנייד, עד {core.deadline_text(week)}")
     sent = core.submissions(week)
     staff = core.employees()
     missing = [e["name"] for e in staff if e["employee_id"] not in sent]

@@ -173,10 +173,28 @@ def test_diagnose_finds_the_bottleneck_and_one_release():
 
 def test_employee_sends_x_sheet():
     week = core.parse_week("next")
-    r = core.save_x_marks(week, 8, {("tue", "night"), ("sat", "morning")}, now=dt.datetime(2026, 12, 18, 9))
+    r = core.save_x_marks(week, 8, {("tue", "night"), ("sat", "morning")}, now=dt.datetime(2026, 12, 15, 9))
     assert r["saved"] and r["x_count"] == 2
     assert {(d, s) for e, d, s in core.unavailable(week) if e == 8} == {("tue", "night"), ("sat", "morning")}
-    assert core.submissions(week)[8] == "2026-12-18T09:00"
+    assert core.submissions(week)[8] == "2026-12-15T09:00"
+
+
+def test_x_sheet_open_until_tuesday_night():
+    week = core.parse_week("next")                       # Sunday 20.12.2026
+    assert core.submit_deadline(week) == dt.datetime(2026, 12, 15, 23, 59)   # Tuesday
+    assert core.publish_day(week) == dt.date(2026, 12, 16)                    # Wednesday
+    assert core.save_x_marks(week, 8, {("sun", "night")}, now=dt.datetime(2026, 12, 15, 23, 59))["saved"]
+    late = core.save_x_marks(week, 8, {("mon", "night")}, now=dt.datetime(2026, 12, 16, 0, 1))
+    assert "נסגרה" in late["error"]
+    assert {(d, s) for e, d, s in core.unavailable(week) if e == 8} == {("sun", "night")}   # the late one is not saved
+    assert core.submission_open(week, dt.datetime(2026, 12, 14, 12))
+    assert not core.submission_open(week, dt.datetime(2026, 12, 16, 8))
+
+
+def test_demo_clock(monkeypatch):
+    monkeypatch.setenv("DEMO_NOW", "2026-12-16T08:00")
+    assert core.current_time() == dt.datetime(2026, 12, 16, 8)
+    assert not core.submission_open(core.parse_week("next"))
 
 
 def test_x_sheet_replaces_only_that_employee():

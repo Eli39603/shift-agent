@@ -41,8 +41,12 @@ three shifts a day and alternating weekends. The people and their constraints ar
 **Two apps behind one login.** The shift manager gets the dashboard above. Each employee gets a
 phone screen: tap the shifts you can't work (up to 5 X's), send, and see the published schedule
 with your own shifts highlighted. The X's go straight to the manager's availability page, which
-shows who has sent their sheet and who hasn't. Once a week is published, X's can only be changed
-through the manager.
+shows who has sent their sheet and who hasn't.
+
+**The weekly cycle.** Employees send and change their X's until Tuesday 23:59; on Wednesday the
+manager publishes next week's schedule. After Tuesday, or once the week is published, X's can only
+be changed through the manager. The synthetic data is set in December 2026, so the demo runs at a
+fixed time, Monday 14.12.2026 18:00 (`now` in `data/meta.json`; `DEMO_NOW` overrides it).
 
 ## Architecture
 
