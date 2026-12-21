@@ -85,7 +85,7 @@ def write_accounts() -> None:
 
 def write_submissions() -> None:
     # sent on Wednesday and Thursday, before the demo clock (Thursday 20:00)
-    at = lambda e: f"2026-12-{9 + e % 2}T{8 + e:02d}:00"  # noqa: E731
+    at = lambda e: f"2026-12-{9 + e % 2:02d}T{8 + e:02d}:00"  # noqa: E731
     nxt = PLANNING_WEEK + dt.timedelta(weeks=1)
     rows = [{"employee_id": e, "week": PLANNING_WEEK.isoformat(), "submitted_at": at(e)}
             for e, *_ in EMPLOYEES if e != 8]

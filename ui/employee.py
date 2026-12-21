@@ -34,7 +34,7 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
                 f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" for d, s in sorted(current, key=core.SLOT_INDEX.get)))
         return
     if sent:
-        st.success(f"הוגש ב-{dt.datetime.fromisoformat(sent):%d.%m, %H:%M}. אפשר לשנות ולהגיש שוב עד {deadline}.")
+        st.success(f"הוגש ב-{core.time_text(sent, '%d.%m, %H:%M')}. אפשר לשנות ולהגיש שוב עד {deadline}.")
     else:
         st.warning(f"עוד לא הגשת X'ים לשבוע הזה. ההגשה פתוחה עד {deadline}.")
     st.caption(f"סמנו X על המשמרות שאתם לא יכולים לעבוד בהן. עד {core.MAX_X_PER_WEEK} בשבוע. "

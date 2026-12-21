@@ -97,6 +97,15 @@ def current_time() -> dt.datetime:
     return dt.datetime.fromisoformat(value) if value else dt.datetime.now()
 
 
+def time_text(value: str, fmt: str = "%d.%m %H:%M") -> str:
+    """A stored timestamp for display. A value that does not parse is shown as it is, so one
+    bad row in the database never takes a page down."""
+    try:
+        return dt.datetime.fromisoformat(str(value)).strftime(fmt)
+    except ValueError:
+        return str(value)
+
+
 def submit_deadline(week: dt.date) -> dt.datetime:
     """The last moment to send or change X's for `week`: Tuesday 23:59 before it."""
     day = week - dt.timedelta(days=SUBMIT_UNTIL_DAYS_BEFORE)

@@ -427,8 +427,7 @@ def availability_page() -> None:
     st.dataframe(pd.DataFrame([{
         "עובד": e["name"],
         "סטטוס": "הוגש" if e["employee_id"] in sent else "לא הוגש",
-        "מועד הגשה": (dt.datetime.fromisoformat(sent[e["employee_id"]]).strftime("%d.%m %H:%M")
-                    if e["employee_id"] in sent else ""),
+        "מועד הגשה": core.time_text(sent[e["employee_id"]]) if e["employee_id"] in sent else "",
         "X'ים": sum(1 for (i, _d, _s) in x_set if i == e["employee_id"]),
     } for e in staff]), hide_index=True, use_container_width=True)
     st.markdown("<div class=\"section\">ה-X'ים של כל העובדים</div>", unsafe_allow_html=True)
@@ -472,7 +471,7 @@ def requests_page() -> None:
         with st.container(border=True):
             st.markdown(f"**{name}** מבקש/ת להשתחרר מ**{when}** ({core.POST_HE[r['post']]})")
             st.caption((f"סיבה: {r['reason']} · " if r["reason"] else "")
-                       + f"נשלחה {dt.datetime.fromisoformat(r['created_at']):%d.%m %H:%M}")
+                       + f"נשלחה {core.time_text(r['created_at'])}")
             locked = core.is_locked(week, r["day"], r["shift"])
             if locked:
                 st.warning("המשמרת מתחילה בעוד פחות מיומיים, אז אי אפשר לשנות אותה בסידור. "
