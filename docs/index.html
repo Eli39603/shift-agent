@@ -27,6 +27,7 @@
     .content p, .content li { line-height: 1.75; font-size: 1.05rem; }
     .video-placeholder { background: #F2F4F3; border: 2px dashed #B8C2BE; border-radius: 12px; aspect-ratio: 16 / 9;
                          display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.1rem; }
+    .demo-video { width: 100%; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); background: #000; }
     .video-wrap { position: relative; aspect-ratio: 16 / 9; }
     .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 12px; }
     figure.shot img { border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
@@ -65,7 +66,7 @@
       <div class="link-block" style="margin-top: 1.4rem;">
         <a class="button is-white is-rounded" href="https://shiftplanner-agent.streamlit.app" target="_blank" rel="noopener">▶&nbsp; האפליקציה החיה</a>
         <a class="button is-dark is-rounded" href="https://github.com/Eli39603/shift-agent" target="_blank" rel="noopener">הקוד ב-GitHub</a>
-        <a class="button is-light-outline is-rounded" href="#" title="הדוח יעלה כאן">הדוח (PDF)</a>
+        <a class="button is-light-outline is-rounded" href="report.pdf" target="_blank" rel="noopener">הדוח (PDF)</a>
         <a class="button is-light-outline is-rounded" href="#video">הסרטון</a>
       </div>
       <p class="wake-note">בגרסה החינמית האפליקציה "נרדמת" אחרי זמן בלי שימוש. הטעינה הראשונה יכולה לקחת דקה, וזו לא תקלה.</p>
@@ -77,10 +78,15 @@
 <section class="section" id="video">
   <div class="container is-max-desktop">
     <div class="has-text-centered"><h2 class="title is-3">סרטון דמו</h2></div>
-    <!-- כשהסרטון מוכן: למחוק את ה-div של video-placeholder, ולהחזיר את ה-div של video-wrap עם הקישור מיוטיוב
-    <div class="video-wrap"><iframe src="https://www.youtube.com/embed/VIDEO_ID" allowfullscreen></iframe></div>
-    -->
-    <div class="video-placeholder">הסרטון יעלה כאן</div>
+    <video class="demo-video" controls preload="metadata" poster="screenshot.jpg">
+      <source src="demo.mp4" type="video/mp4">
+      הדפדפן לא מציג וידאו. <a href="demo.mp4">להורדת הסרטון</a>
+    </video>
+    <p class="has-text-centered has-text-grey" style="margin-top:.6rem;">
+      3:17 דקות: עובדת מגישה X'ים, המנהל מבקש מהסוכן לבנות את השבוע, בודק את צעדי הסוכן, מאשר ומפרסם,
+      שואל שאלה שאין עליה מידע, מבקש שבוע שאי אפשר לאייש ושואל מי עובד בלילה. אחר כך הוא מאשר בקשת שינוי,
+      רואה הוגנות והיסטוריה, ועובדת מבקשת להשתחרר ממשמרת. בסוף: תוצאות ההערכה.
+    </p>
   </div>
 </section>
 
@@ -218,6 +224,7 @@
       <p>
         <a href="https://shiftplanner-agent.streamlit.app">האפליקציה</a> ·
         <a href="https://github.com/Eli39603/shift-agent">הקוד</a> ·
+        <a href="report.pdf">הדוח</a> ·
         נתונים סינתטיים: המבנה לפי חברת אבטחה אמיתית, האנשים והסימונים בדויים.
       </p>
       <p dir="ltr">
