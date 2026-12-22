@@ -179,13 +179,13 @@ same week run one after the other, and a draft built on an older version is refu
 | `tools.py` | The four agent tools, the manager's manual move and the draft store |
 | `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
-| `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
+| `ui/` | `manager.py` (schedule, backup map, WhatsApp sharing, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables), `atomic_writes.sql` (all-or-nothing saves) and `seed.py` (copy the synthetic data) |
 | `docs/` | Landing page (GitHub Pages), report PDF, demo video, manager guide, availability rules, glossary |
 | `report/` | Source of the report (`report.html`, printed to `docs/report.pdf`) |
 | `scripts/` | `record_demo.py`: records the demo video against a local CSV copy of the app |
-| `tests/` | 157 tests: rules and solver, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
+| `tests/` | 169 tests: rules and solver, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 

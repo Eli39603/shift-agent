@@ -14,6 +14,7 @@ import streamlit as st
 import agent
 import core
 import tools
+from ui import share
 from ui.style import board_html, page_header, tiles, week_label
 
 EXAMPLES = [
@@ -248,6 +249,42 @@ def adopt_draft(steps: list[dict]) -> None:
 
 # ---------- pages ----------
 
+def backup_map(week: dt.date, assign: dict, x_set: set) -> None:
+    """What happens if someone cannot come: how many people could take over each shift as is."""
+    edges = (core.worked_last_night_before(week), core.works_first_morning_after(week))
+    key = (week, core.current_time().replace(minute=0, second=0, microsecond=0),
+           repr((sorted(assign.items()), sorted(x_set), *map(sorted, edges))))
+    if st.session_state.get("backups", (None,))[0] != key:      # once per schedule, not on every click
+        st.session_state.backups = (key, tools.backups(week, assign, x_set))
+    found = st.session_state.backups[1]
+    if not found:
+        st.info("כל המשמרות של השבוע הזה כבר התחילו.")
+        return
+    names = share.short_names()
+    label = lambda c: f"{core.DAY_HE[c[0]]} {core.SHIFT_HE[c[1]]} ({core.POST_HE[c[2]]})"  # noqa: E731
+    order = sorted(found, key=lambda c: (core.SLOT_INDEX[c[:2]], c[2]))
+    none, one = [c for c in order if not found[c]], [c for c in order if len(found[c]) == 1]
+    st.caption("אם מישהו לא יכול להגיע: כמה עובדים יכולים להיכנס במקומו, בלי להזיז אף אחד אחר ובלי לשבור כלל.")
+    if none:
+        st.error("אין מחליף ישיר: " + ", ".join(label(c) for c in none)
+                 + ". ייתכן שאפשר לפתור בהזזה של כמה עובדים. אפשר לבדוק את זה בצ'אט.")
+    if one:
+        st.warning("יש רק מחליף אחד: " + ", ".join(f"{label(c)}: {names[found[c][0]]}" for c in one) + ".")
+    if not none and not one:
+        st.success("לכל משמרת יש לפחות שני מחליפים.")
+
+    def note(c: tuple) -> tuple[str, str]:
+        who = found[c]
+        if not who:
+            return "אין מחליף", "b0"
+        return ("מחליף: " + names[who[0]], "b1") if len(who) == 1 else (f"{len(who)} מחליפים", "b2")
+    st.markdown(board_html(week, assign, notes={c: note(c) for c in found}), unsafe_allow_html=True)
+    c = st.selectbox("מי יכול להחליף במשמרת", order, format_func=lambda c: f"{label(c)} · {names[assign[c]]}",
+                     key=f"backup_cell_{week}")
+    st.markdown("**יכולים להיכנס:** " + (", ".join(names[e] for e in found[c]) or "אף אחד, בלי שינוי נוסף")
+                + ("" if not core.is_locked(week, *c[:2]) else " · המשמרת נעולה, אז סוגרים את זה בטלפון"))
+
+
 def weekend_tile(week: dt.date) -> tuple:
     """Who works this weekend, by name (the group letter alone means nothing to a reader)."""
     group = core.weekend_group(week)
@@ -294,11 +331,13 @@ def home_page() -> None:
         locked = set(core.locked_cells(week, assign))
         if locked:
             st.caption(f"משמרות שמתחילות לפני {core.lock_text()} נעולות: אפשר לשנות משמרת רק עד יומיים לפניה.")
-        by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד (יעדים ו-X'ים)"])
+        by_post, by_employee, by_backup = st.tabs(["לפי עמדה", "לפי עובד (יעדים ו-X'ים)", "מפת גיבויים"])
         with by_post:
             st.markdown(board_html(week, assign, changed, locked=locked), unsafe_allow_html=True)
         with by_employee:
             st.markdown(grid_html(week, assign, x_set, changed), unsafe_allow_html=True)
+        with by_backup:
+            backup_map(week, assign, x_set)
         show_check(check)
         if d:
             move_panel(d)
@@ -319,6 +358,9 @@ def home_page() -> None:
         st.caption(f"ההגשה לעובדים פתוחה עד {core.deadline_text(week)}. פרסום לפני כן סוגר אותה.")
     if d and c2.button("פרסום הסידור", icon=":material/check_circle:", type="primary", use_container_width=True):
         st.session_state.pending = {"tool": "publish_schedule", "args": {"draft_id": st.session_state.draft_id}}
+    if pub and not d:          # only what the employees already see, never a draft
+        c2.link_button("שיתוף בוואטסאפ", share.whatsapp_url(share.schedule_text(week, pub)), icon=":material/share:",
+                       use_container_width=True)
     if assign:
         c3.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
                            icon=":material/download:", use_container_width=True)
