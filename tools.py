@@ -304,6 +304,26 @@ def move_shift(draft_id: str, employee_id: int, from_cell: tuple[str, str, str],
             "note": note, "validation": check}
 
 
+# ---------- who could step in (UI) ----------
+
+def backups(week: dt.date, assign: dict, x_set: set, now: dt.datetime | None = None) -> dict[tuple, list[int]]:
+    """For every shift that has not started: who could take it over if the person on it cannot come,
+    with no other change to the week. {(day, shift, post): [employee_id]}, fewest shifts first.
+    "Could" is core.validate: the replacement adds no violation the week did not have already."""
+    when = now or core.current_time()
+    broken = lambda a: {v["text"] for v in core.validate(week, a, x_set)["violations"]}  # noqa: E731
+    before, n = broken(assign), core.counts(assign)
+    ids = sorted(core.employee_by_id(), key=lambda e: (n.get(e, 0), e))
+    out = {}
+    for c in assign:
+        if core.shift_start(week, c[0], c[1]) <= when:
+            continue
+        busy = {assign.get((*c[:2], p)) for p in core.POSTS}
+        out[c] = [o for o in ids if o not in busy and (o, *c[:2]) not in x_set
+                  and broken({**assign, c: o}) <= before]
+    return out
+
+
 # ---------- tool 3: validate ----------
 
 def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: list | None = None) -> dict:

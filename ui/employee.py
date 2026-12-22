@@ -123,6 +123,27 @@ def _change_request(emp: dict, week: dt.date | None) -> None:
                        "הערת המנהל": r["answer_note"]} for r in mine_req], hide_index=True, use_container_width=True)
 
 
+def _news(eid: int) -> tuple | None:
+    """(week, my shifts) of a published week that has not started yet: what the employee should
+    know about. Changes when a schedule comes out, and when their own shifts in it change."""
+    now = core.current_time().date()
+    week = _schedule_week(now)
+    return (week, tuple(_my_cells(week, eid))) if week and week > core.parse_week(now) else None
+
+
+def _news_text(news: tuple) -> str:
+    """A new schedule, or a change since the employee last looked at it (in this visit)."""
+    week, mine = news
+    opened = st.session_state.get("news_opened")
+    what = "הסידור שלך עודכן" if opened and opened[0] == week else "יצא סידור"
+    count = "אין לך משמרות" if not mine else "יש לך משמרת אחת" if len(mine) == 1 else f"יש לך {len(mine)} משמרות"
+    first = ""
+    if mine:
+        d, s, p = mine[0]
+        first = f" הראשונה: {core.DAY_HE[d]} {core.day_date(week, d):%d.%m} {core.SHIFT_HE[s]} ({core.POST_HE[p]})."
+    return f"{what} לשבוע {week_label(week)}. {count}.{first}"
+
+
 @st.fragment(run_every="10s")
 def _alerts(eid: int) -> None:
     """The manager's answers, checked every 10 seconds while the app is open. A new answer reloads
@@ -133,6 +154,12 @@ def _alerts(eid: int) -> None:
     shown = st.session_state.setdefault("alerted", set())
     answers = core.unseen_answers(eid)
     new = [r for r in answers if r["request_id"] not in shown]
+    news = _news(eid)
+    if news != st.session_state.setdefault("news_noticed", news):    # published while the app is open
+        st.session_state.news_noticed = news
+        if news and not new:              # an approved request already says that the schedule changed
+            st.session_state.toasts = [(_news_text(news), "📅")]
+            st.rerun(scope="app")
     if new:
         shown.update(r["request_id"] for r in new)
         st.session_state.toasts = [(_answer_text(r), "✅" if r["status"] == core.APPROVED else "❌") for r in new]
@@ -181,6 +208,11 @@ def _go(page: str) -> None:
 def _menu(emp: dict, next_week: dt.date, shown: dt.date | None) -> None:
     """The home screen: one button per page, each with a line on where things stand."""
     eid = emp["employee_id"]
+    news = _news(eid)
+    if news and news != st.session_state.get("news_opened"):
+        st.success(_news_text(news), icon="📅")
+        st.button("לצפייה בסידור", type="primary", on_click=_go, args=(SCHEDULE,), use_container_width=True,
+                  key="open_news")
     if core.published(next_week):
         x_hint = "הסידור לשבוע הבא כבר יצא"
     elif not core.submission_open(next_week):
@@ -227,6 +259,7 @@ def run(emp: dict, logout, today: dt.date | None = None) -> None:
         _change_request(emp, shown)
     elif page == SCHEDULE:
         _my_schedule(emp, shown)
+        st.session_state.news_opened = _news(emp["employee_id"])
     elif page == HISTORY:
         _history(emp)
     st.divider()

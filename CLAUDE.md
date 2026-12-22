@@ -29,8 +29,9 @@ solver.py          # CP-SAT model, objective weights, diagnose() for infeasible 
 tools.py           # the 4 agent tools + in-memory drafts
 agent.py           # agent loop (max 6 model calls), system prompt, tool schemas, fallback
 app.py             # login, then one of the two apps
-ui/manager.py      # manager app: weekly schedule (by post / by employee), chat, X sheets, fairness
+ui/manager.py      # manager app: weekly schedule (by post / by employee / backup map), chat, X sheets, fairness
 ui/employee.py     # employee app (phone): mark and send X's, see the published schedule
+ui/share.py        # the WhatsApp message of a published week
 ui/style.py        # shared CSS and renderers (board_html, page_header, tiles)
 data/generate.py   # synthetic data, seed 42, three months of history
 supabase/          # schema.sql, atomic_writes.sql (transactions; run before deploying) + seed.py
