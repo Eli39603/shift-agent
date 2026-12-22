@@ -32,7 +32,8 @@ TIME_LIMIT = 10.0
 
 def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = False,
           pins: dict | None = None, blocked: set | None = None) -> dict:
-    """Return {"status": "ok" | "infeasible", "assign": {(day, shift, post): id}, "released": [...]}.
+    """Return {"status": "ok" | "infeasible" | "timeout", "assign": {(day, shift, post): id}, "released": [...]}.
+    "infeasible" is proven; "timeout" means no answer within TIME_LIMIT, so nothing is known.
     `base` is a published schedule to stay close to. With relax=True the X's become soft
     (each one given up costs W_RELEASE), which is how `diagnose` finds the fewest to release.
     The manager's own moves are hard: `pins` {(day, shift, post): id} must stay as they are, and
@@ -40,7 +41,7 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
     staff = core.employees()
     ids = [e["employee_id"] for e in staff]
     group = core.weekend_group(week)
-    late = core.worked_last_night_before(week)
+    late, early = core.worked_last_night_before(week), core.works_first_morning_after(week)
     m = cp_model.CpModel()
 
     x = {(e, c): m.NewBoolVar(f"x{e}_{c}") for e in ids for c in core.CELLS}
@@ -66,6 +67,8 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
             m.Add(work[e, core.SLOTS[i]] + work[e, core.SLOTS[i + 1]] <= 1)
         if e in late:
             m.Add(work[e, core.SLOTS[0]] == 0)
+        if e in early:
+            m.Add(work[e, core.SLOTS[-1]] == 0)
         for slot in core.SLOTS:
             if (e, *slot) in x_marks:
                 if relax:
@@ -98,19 +101,23 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
     solver.parameters.max_time_in_seconds = TIME_LIMIT
     status = solver.Solve(m)
     if status not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-        return {"status": "infeasible", "assign": {}, "released": []}
+        proven = status == cp_model.INFEASIBLE
+        return {"status": "infeasible" if proven else "timeout", "assign": {}, "released": []}
     assign = {c: e for (e, c), v in x.items() if solver.Value(v)}
     return {"status": "ok", "assign": assign, "optimal": status == cp_model.OPTIMAL,
             "released": [key for key, v in released if solver.Value(v)]}
 
 
 def bottlenecks(week: dt.date, x_marks: set) -> list[dict]:
-    """Shifts with fewer than two people who can work them (X's and Saturday-night rest)."""
+    """Shifts with fewer than two people who can work them (X's and the rest rule over
+    the week's edges)."""
     ids = [e["employee_id"] for e in core.employees()]
-    late = core.worked_last_night_before(week)
+    late, early = core.worked_last_night_before(week), core.works_first_morning_after(week)
+    last = len(core.SLOTS) - 1
     out = []
     for i, (d, s) in enumerate(core.SLOTS):
-        free = [e for e in ids if (e, d, s) not in x_marks and not (i == 0 and e in late)]
+        free = [e for e in ids if (e, d, s) not in x_marks and not (i == 0 and e in late)
+                and not (i == last and e in early)]
         if len(free) < len(core.POSTS):
             out.append({"day": d, "shift": s, "available": free, "missing": len(core.POSTS) - len(free)})
     return out

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import difflib
+import functools
 import json
 import os
 from pathlib import Path
@@ -56,6 +57,15 @@ def read_csv(name: str) -> list[dict]:
 def write_csv(name: str, rows: list[dict], fields: list[str], scope: dict | None = None) -> None:
     """Save a whole table; `scope` names the rows that changed (see storage.write_rows)."""
     storage.write_rows(DATA_DIR, name, rows, fields, scope)
+
+
+def _locked(fn):
+    """CSV backend: nobody else reads or writes the files between this function's checks and its save."""
+    @functools.wraps(fn)
+    def wrapper(*args, **kwargs):
+        with storage.LOCK:
+            return fn(*args, **kwargs)
+    return wrapper
 
 
 def meta() -> dict:
@@ -254,29 +264,117 @@ def save_x_marks(week: dt.date, employee_id: int, marks: set[tuple[str, str]],
     if when > submit_deadline(week):
         return {"error": f"ההגשה לשבוע הזה נסגרה ב{deadline_text(week)}. "
                          "לשינוי צריך לדבר עם מנהל המשמרות."}
-    # The file is grouped by week, then employee: put the new rows where this employee's rows of
-    # the week stand, so a save changes only that employee's lines.
+    stamp = when.isoformat(timespec="minutes")
+    new = [{"employee_id": employee_id, "date": day_date(week, d).isoformat(), "shift": s}
+           for d, s in sorted(marks, key=SLOT_INDEX.get)]
+    try:
+        if storage.is_remote("availability.csv"):
+            status = storage.rpc("save_x_sheet", p_employee=employee_id, p_week=week.isoformat(), p_rows=new,
+                                 p_submitted_at=stamp)["status"]
+        else:
+            status = _save_x_files(week, employee_id, new, stamp)
+    except storage.StorageError:
+        return {"error": "ייתכן שההגשה לא נשמרה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
+    if status == "published":      # the manager published between the check above and the save
+        return {"error": "הסידור לשבוע הזה כבר יצא. לשינוי צריך לדבר עם מנהל המשמרות."}
+    return {"saved": True, "x_count": len(marks), "submitted_at": stamp}
+
+
+@_locked
+def _save_x_files(week: dt.date, employee_id: int, new: list[dict], stamp: str) -> str:
+    """CSV version of the save_x_sheet database function. The file is grouped by week, then
+    employee: the new rows go where this employee's rows of the week stand, so a save changes only
+    that employee's lines."""
+    if published(week):
+        return "published"
     end = week + dt.timedelta(days=7)
     rows = read_csv("availability.csv")
     in_week = lambda r: week <= dt.date.fromisoformat(r["date"]) < end  # noqa: E731
     at = next((i for i, r in enumerate(rows) if in_week(r) and int(r["employee_id"]) >= employee_id),
               max((i + 1 for i, r in enumerate(rows) if in_week(r)), default=len(rows)))
-    new = [{"employee_id": employee_id, "date": day_date(week, d).isoformat(), "shift": s}
-           for d, s in sorted(marks, key=SLOT_INDEX.get)]
     mine = lambda r: in_week(r) and int(r["employee_id"]) == employee_id  # noqa: E731
     out = [r for r in rows[:at] if not mine(r)] + new + [r for r in rows[at:] if not mine(r)]
-    stamp = when.isoformat(timespec="minutes")
     subs = [r for r in read_csv("submissions.csv")
             if not (int(r["employee_id"]) == employee_id and r["week"] == week.isoformat())]
     subs.append({"employee_id": employee_id, "week": week.isoformat(), "submitted_at": stamp})
-    try:
-        write_csv("availability.csv", out, ["employee_id", "date", "shift"],
-                  scope={"employee_id": employee_id, "date": (week.isoformat(), end.isoformat())})
-        write_csv("submissions.csv", subs, ["employee_id", "week", "submitted_at"],
-                  scope={"employee_id": employee_id, "week": week.isoformat()})
-    except storage.StorageError:
-        return {"error": "ההגשה לא נשמרה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
-    return {"saved": True, "x_count": len(marks), "submitted_at": stamp}
+    storage.write_files(DATA_DIR, {"availability.csv": (out, X_FIELDS),
+                                   "submissions.csv": (subs, ["employee_id", "week", "submitted_at"])})
+    return "ok"
+
+
+# ---------- saving a week: all of it or nothing ----------
+
+X_FIELDS = ["employee_id", "date", "shift"]
+SCHEDULE_FIELDS = ["date", "shift", "post", "employee_id"]
+_saved_ops: set[str] = set()     # CSV backend: publish operations already done (Supabase: publications)
+
+
+def _schedule_rows(week: dt.date, assign: dict) -> list[dict]:
+    return [{"date": day_date(week, d).isoformat(), "shift": s, "post": p, "employee_id": assign[(d, s, p)]}
+            for d, s, p in CELLS if (d, s, p) in assign]
+
+
+def _x_rows(week: dt.date, x_set: set) -> list[dict]:
+    return [{"employee_id": e, "date": day_date(week, d).isoformat(), "shift": s}
+            for e, d, s in sorted(x_set, key=lambda k: (SLOT_INDEX[k[1:]], k[0]))]
+
+
+def save_week(week: dt.date, assign: dict, x_set: set, base: dict, x_base: set, op_id: str, note: str = "",
+              request_id: str | None = None, answer_note: str = "") -> dict:
+    """Publish a week: its schedule, its X's and, with `request_id`, the approval of that change
+    request, saved together or not at all. `base` / `x_base` are what was stored when the draft was
+    built. Returns {"status": ...}:
+    - ok; duplicate: this op_id was saved before (a double click, or a retry after a lost answer)
+    - nothing saved: stale_schedule, stale_x (someone changed them since), locked (+ "cell"), rest
+      (a neighbouring week changed), request_answered
+    Raises StorageError when the store did not answer; calling again with the same op_id is safe."""
+    if not storage.is_remote("schedules.csv"):
+        return _save_week_files(week, assign, x_set, base, x_base, op_id, request_id, answer_note)
+    r = storage.rpc("publish_week", p_op=op_id, p_week=week.isoformat(), p_base=_schedule_rows(week, base),
+                    p_x_base=_x_rows(week, x_base), p_rows=_schedule_rows(week, assign),
+                    p_x_rows=_x_rows(week, x_set), p_now=current_time().isoformat(timespec="seconds"),
+                    p_lock_hours=CHANGE_LOCK_HOURS, p_note=note, p_request_id=request_id,
+                    p_answer_note=answer_note)
+    if r["status"] == "locked":
+        day = DAYS[(dt.date.fromisoformat(r["date"]) - week).days]
+        return {"status": "locked", "cell": (day, r["shift"], r["post"])}
+    return r
+
+
+@_locked
+def _save_week_files(week, assign, x_set, base, x_base, op_id, request_id, answer_note) -> dict:
+    """CSV version of the publish_week database function: the same checks in the same order."""
+    if op_id in _saved_ops:
+        return {"status": "duplicate"}
+    now, pub = current_time(), published(week)
+    if pub != base:
+        return {"status": "stale_schedule"}
+    if unavailable(week) != x_base:
+        return {"status": "stale_x"}
+    late = [c for c, e in locked_cells(week, pub, now).items() if assign.get(c) != e]
+    if late:
+        return {"status": "locked", "cell": min(late, key=lambda c: SLOT_INDEX[c[:2]])}
+    if ({assign.get(("sun", "morning", p)) for p in POSTS} & worked_last_night_before(week)
+            or {assign.get(("sat", "night", p)) for p in POSTS} & works_first_morning_after(week)):
+        return {"status": "rest"}
+    files = {}
+    if request_id is not None:
+        reqs = read_csv("requests.csv")
+        row = next((r for r in reqs if r["request_id"] == request_id and r["status"] == PENDING), None)
+        if row is None:
+            return {"status": "request_answered"}
+        row.update(_answer(True, answer_note, now))
+        files["requests.csv"] = (reqs, REQUEST_FIELDS)
+    end = week + dt.timedelta(days=7)
+    others = lambda name: [r for r in read_csv(name) if not week <= dt.date.fromisoformat(r["date"]) < end]  # noqa: E731
+    rows = others("schedules.csv") + _schedule_rows(week, assign)
+    rows.sort(key=lambda r: (r["date"], SHIFTS.index(r["shift"]), r["post"]))
+    x_rows = others("availability.csv") + _x_rows(week, x_set)
+    x_rows.sort(key=lambda r: (r["date"], SHIFTS.index(r["shift"]), int(r["employee_id"])))
+    files.update({"schedules.csv": (rows, SCHEDULE_FIELDS), "availability.csv": (x_rows, X_FIELDS)})
+    storage.write_files(DATA_DIR, files)
+    _saved_ops.add(op_id)
+    return {"status": "ok"}
 
 
 # ---------- change requests: an employee asks to be let off a published shift ----------
@@ -295,9 +393,24 @@ def change_requests(week: dt.date | None = None, employee_id: int | None = None)
     return sorted(rows, key=lambda r: r["created_at"], reverse=True)
 
 
-def _save_request(row: dict) -> None:
-    rows = [r for r in read_csv("requests.csv") if r["request_id"] != row["request_id"]] + [row]
-    write_csv("requests.csv", rows, REQUEST_FIELDS, scope={"request_id": row["request_id"]})
+def _save_request(row: dict, expected: str | None = None) -> bool:
+    """Save a new request, or change one whose status is still `expected`. False: it is not, so
+    nothing was saved (someone answered it meanwhile)."""
+    if storage.is_remote("requests.csv"):
+        return storage.rpc("save_request", p_row=row, p_expected=expected)["status"] == "ok"
+    with storage.LOCK:
+        rows = read_csv("requests.csv")
+        old = next((r for r in rows if r["request_id"] == row["request_id"]), None)
+        if expected is not None and (old is None or old["status"] != expected):
+            return False
+        rows = [r for r in rows if r is not old] + [row]
+        storage.write_files(DATA_DIR, {"requests.csv": (rows, REQUEST_FIELDS)})
+    return True
+
+
+def _answer(approved: bool, note: str, when: dt.datetime) -> dict:
+    return {"status": APPROVED if approved else REJECTED, "answer_note": str(note).strip()[:200],
+            "answered_at": when.isoformat(timespec="seconds"), "seen": "0"}
 
 
 def request_change(week: dt.date, employee_id: int, cell: tuple[str, str, str], reason: str = "",
@@ -319,20 +432,21 @@ def request_change(week: dt.date, employee_id: int, cell: tuple[str, str, str], 
     try:
         _save_request(row)
     except storage.StorageError:
-        return {"error": "הבקשה לא נשלחה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
+        return {"error": "ייתכן שהבקשה לא נשלחה: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
     return {"saved": True, "request": row}
 
 
 def answer_request(request_id: str, approved: bool, note: str = "", now: dt.datetime | None = None) -> dict:
-    """The manager's answer. The employee sees it as an alert the next time the app checks."""
+    """The manager's answer. The employee sees it as an alert the next time the app checks.
+    (Approving together with the new schedule: tools.publish_draft, which saves both at once.)"""
     row = next((r for r in read_csv("requests.csv") if r["request_id"] == request_id), None)
     if row is None:
         return {"error": "הבקשה לא נמצאה"}
     if row["status"] != PENDING:
         return {"error": "כבר ענית על הבקשה הזו"}
-    row = {**row, "status": APPROVED if approved else REJECTED, "answer_note": str(note).strip()[:200],
-           "answered_at": (now or current_time()).isoformat(timespec="seconds"), "seen": "0"}
-    _save_request(row)
+    row = {**row, **_answer(approved, note, now or current_time())}
+    if not _save_request(row, expected=PENDING):
+        return {"error": "כבר ענית על הבקשה הזו"}
     return {"saved": True, "request": row}
 
 
@@ -344,13 +458,20 @@ def unseen_answers(employee_id: int) -> list[dict]:
 def mark_seen(request_id: str) -> None:
     row = next((r for r in read_csv("requests.csv") if r["request_id"] == request_id), None)
     if row and row["seen"] != "1":
-        _save_request({**row, "seen": "1"})
+        _save_request({**row, "seen": "1"}, expected=row["status"])
 
 
 def worked_last_night_before(week: dt.date) -> set[int]:
     """Who worked Saturday night of the previous week: they cannot start Sunday morning."""
     prev = published(week - dt.timedelta(days=7))
     return {e for (d, s, _p), e in prev.items() if d == "sat" and s == "night"}
+
+
+def works_first_morning_after(week: dt.date) -> set[int]:
+    """Who works Sunday morning of the next week, if it is published: they cannot work this
+    week's Saturday night."""
+    after = published(week + dt.timedelta(days=7))
+    return {e for (d, s, _p), e in after.items() if d == "sun" and s == "morning"}
 
 
 # ---------- the rules ----------
@@ -390,7 +511,7 @@ def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
     by_emp: dict[int, list[tuple[str, str]]] = {}
     for (d, s, _p), e in assign.items():
         by_emp.setdefault(e, []).append((d, s))
-    late = worked_last_night_before(week)
+    late, early = worked_last_night_before(week), works_first_morning_after(week)
     for e, slots in by_emp.items():
         name = staff.get(e, {}).get("name", str(e))
         seen = set()
@@ -411,6 +532,9 @@ def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
         if e in late and 0 in idx:
             violations.append({"rule": "rest", "employee_id": e, "day": "sun", "shift": "morning",
                                "text": f"{name}: לילה במוצאי השבת הקודמת ואחריו ראשון בבוקר"})
+        if e in early and len(SLOTS) - 1 in idx:
+            violations.append({"rule": "rest", "employee_id": e, "day": "sat", "shift": "night",
+                               "text": f"{name}: לילה במוצאי שבת ואחריו ראשון בבוקר בשבוע הבא"})
 
     n = counts(assign)
     group = weekend_group(week)

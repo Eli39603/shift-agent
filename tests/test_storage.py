@@ -15,7 +15,8 @@ INT_COLUMNS = {"employee_id"}
 
 
 class FakeSupabase:
-    """Minimal PostgREST: GET a table, POST insert, DELETE with eq / gte / lt filters.
+    """Minimal PostgREST: GET a table, POST insert, DELETE with eq / gte / lt filters, and the happy
+    path of the database functions (their checks are tested on a real Postgres: test_postgres.py).
     Integers come back as JSON numbers, as from Postgres."""
 
     def __init__(self):
@@ -27,6 +28,15 @@ class FakeSupabase:
         table, _, query = path.partition("?")
         if method == "GET":
             return [dict(r) for r in self.tables[table]]
+        if path == "rpc/publish_week":
+            self._replace("schedules", body["p_week"], body["p_rows"])
+            self._replace("availability", body["p_week"], body["p_x_rows"])
+            return {"status": "ok"}
+        if path == "rpc/save_x_sheet":
+            self._replace("availability", body["p_week"], body["p_rows"], body["p_employee"])
+            self.tables["submissions"].append({"employee_id": body["p_employee"], "week": body["p_week"],
+                                               "submitted_at": body["p_submitted_at"]})
+            return {"status": "ok"}
         if method == "POST":
             self.tables[table] += [{k: int(v) if k in INT_COLUMNS else v for k, v in r.items()} for r in body]
             return []
@@ -36,6 +46,11 @@ class FakeSupabase:
             self.tables[table] = [r for r in self.tables[table] if not all(_match(r[c], op, x) for c, op, x in conds)]
             return []
         raise AssertionError(method)
+
+    def _replace(self, table, week, rows, employee=None):
+        end = (dt.date.fromisoformat(week) + dt.timedelta(days=7)).isoformat()
+        self.tables[table] = [r for r in self.tables[table] if not (
+            week <= r["date"] < end and employee in (None, r["employee_id"]))] + [dict(r) for r in rows]
 
 
 def _match(value, op, x):
@@ -90,8 +105,7 @@ def test_x_sheet_writes_only_that_employee_and_week(remote, monkeypatch):
     before = len(remote.tables["availability"])
     r = core.save_x_marks(WEEK, 8, {("sun", "morning"), ("fri", "night")})
     assert r["saved"]
-    deletes = [p for m, p in remote.calls if m == "DELETE" and p.startswith("availability")]
-    assert deletes[-1] == "availability?employee_id=eq.8&date=gte.2026-12-20&date=lt.2026-12-27"
+    assert [p for m, p in remote.calls if m != "GET"][-1] == "rpc/save_x_sheet"   # one call, not DELETE + POST
     assert len(remote.tables["availability"]) == before + 2       # Omer had no X's this week
     assert {(8, "sun", "morning"), (8, "fri", "night")} <= core.unavailable(WEEK)
     assert 8 in core.submissions(WEEK)
@@ -140,3 +154,49 @@ def test_scope_filter():
                             {"employee_id": 8, "date": ("2026-12-20", "2026-12-27")})
     assert not storage.in_scope({"employee_id": "8", "date": "2026-12-27"},
                                 {"employee_id": 8, "date": ("2026-12-20", "2026-12-27")})
+
+
+# ---------- the CSV backend is all-or-nothing too ----------
+
+def test_failed_csv_publish_changes_no_file(data_copy, monkeypatch):
+    """The second file cannot be swapped in: the first one is put back."""
+    draft = tools.solve_schedule("next")["draft_id"]
+    before = {p.name: p.read_bytes() for p in data_copy.iterdir()}
+    real = storage.os.replace
+
+    def fail_on_availability(src, dst):
+        if str(dst).endswith("availability.csv"):
+            raise PermissionError("file in use")
+        real(src, dst)
+    monkeypatch.setattr(storage.os, "replace", fail_on_availability)
+    assert tools.publish_schedule(draft)["retry"]
+    assert {p.name: p.read_bytes() for p in data_copy.iterdir()} == before
+    monkeypatch.setattr(storage.os, "replace", real)
+    assert tools.publish_schedule(draft)["published"]
+
+
+def test_csv_double_publish_keeps_a_newer_version():
+    first = tools.solve_schedule("next")["draft_id"]
+    assert tools.publish_schedule(first)["published"]
+    second = tools.solve_schedule("next", unavailable=[{"employee": "דנה", "day": "tue"}])["draft_id"]
+    assert tools.publish_schedule(second)["published"]
+    assert tools.publish_schedule(first)["published"]             # the old click again: nothing to do
+    assert core.published(WEEK) == tools.draft(second)["assign"]
+
+
+def test_csv_approval_is_saved_with_the_schedule():
+    r = next(r for r in core.change_requests() if r["status"] == core.PENDING)
+    ask = [{"employee": core.employee_by_id()[int(r["employee_id"])]["name"], "day": r["day"], "shift": r["shift"]}]
+    draft = tools.solve_schedule(week=r["week"], unavailable=ask)["draft_id"]
+    assert tools.publish_draft(draft, request_id=r["request_id"], answer_note="אושר")["published"]
+    assert core.unseen_answers(int(r["employee_id"]))[0]["status"] == core.APPROVED
+    again = tools.solve_schedule(week=r["week"])["draft_id"]
+    assert "כבר ענו" in tools.publish_draft(again, request_id=r["request_id"])["error"]
+
+
+def test_the_agent_cannot_answer_a_request():
+    """publish_schedule is the agent's tool: a request_id in its arguments is refused."""
+    import agent
+    draft = tools.solve_schedule("next")["draft_id"]
+    out = agent.execute_pending({"tool": "publish_schedule", "args": {"draft_id": draft, "request_id": "R7"}})
+    assert "error" in out and core.published(WEEK) == {}

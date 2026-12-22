@@ -12,6 +12,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 import core
+import tools
 from ui import employee, manager
 
 TIMEOUT = 60
@@ -98,3 +99,51 @@ def test_every_stored_timestamp_parses():
 def test_time_text_shows_a_bad_value_as_it_is():
     assert core.time_text("2026-12-09T10:00") == "09.12 10:00"
     assert core.time_text("2026-12-9T10:00") == "2026-12-9T10:00"
+
+
+# ---------- clicking through a save ----------
+
+def test_manager_builds_and_publishes_with_the_buttons():
+    at = run_app(user={"role": "manager"})
+    for label in ("בניית סידור", "פרסום הסידור", "✅ אשר"):
+        next(b for b in at.button if b.label == label).click().run()
+        assert_ok(at, label)
+    assert len(core.published(core.parse_week("next"))) == 42
+    assert any("הסידור פורסם" in m.value for m in at.markdown)
+
+
+def _open_request():
+    rid = next(r["request_id"] for r in core.change_requests() if r["status"] == core.PENDING)
+    at = run_app(user={"role": "manager"})
+    at.session_state["page"] = manager.REQ
+    at.run()
+    at.button(key=f"check_{rid}").click().run()
+    return at, rid
+
+
+def test_manager_approves_a_request():
+    at, rid = _open_request()
+    at.button(key=f"approve_{rid}").click().run()
+    assert_ok(at, "approve")
+    assert next(r for r in core.change_requests() if r["request_id"] == rid)["status"] == core.APPROVED
+
+
+def test_a_stale_request_preview_is_explained_and_can_be_checked_again():
+    at, rid = _open_request()
+    week = next(core.parse_week(r["week"]) for r in core.change_requests() if r["request_id"] == rid)
+    other = tools.solve_schedule(week=week.isoformat(), unavailable=[{"employee": "דנה", "day": "sat"}])
+    assert tools.publish_schedule(other["draft_id"])["published"]       # another manager was faster
+    at.button(key=f"approve_{rid}").click().run()
+    assert_ok(at, "stale approve")
+    errors = [e.value for e in at.error]
+    assert any("יש לבנות טיוטה מחדש" in e for e in errors), errors
+    at.button(key=f"check_{rid}").click().run()
+    at.button(key=f"approve_{rid}").click().run()
+    assert next(r for r in core.change_requests() if r["request_id"] == rid)["status"] == core.APPROVED
+
+
+def test_no_answer_in_time_is_shown_on_the_page(monkeypatch):
+    monkeypatch.setattr(tools.solver, "TIME_LIMIT", 0.0)
+    at = run_app(user={"role": "manager"})
+    next(b for b in at.button if b.label == "בניית סידור").click().run()
+    assert any("לא הושלמה" in e.value for e in at.error)

@@ -11,9 +11,10 @@ Rows come back as CSV-like dicts of strings, so the rest of the code reads them 
 whatever the backend. Supabase is reached through its REST API (PostgREST) with the standard
 library: no extra dependency.
 
-A write names its scope, the rows it owns (one employee's X's of one week, the schedule of one
-week). On Supabase only that scope is deleted and written again, so two employees who send their
-X sheets at the same time do not overwrite each other.
+The app's own writes are all-or-nothing (core.save_week, save_x_marks, change requests). On
+Supabase each one is a single call to a database function (`rpc`, supabase/atomic_writes.sql); on
+CSV, `write_files` swaps in complete files under LOCK. `write_rows` replaces a table or a scope of
+it in two requests, not atomically: on Supabase only supabase/seed.py uses it.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from __future__ import annotations
 import csv
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -39,6 +41,7 @@ CACHE_SECONDS = 5      # a page reads the same table many times; a write clears 
 TIMEOUT = 15
 
 _cache: dict[str, tuple[float, list[dict]]] = {}
+LOCK = threading.RLock()   # CSV backend: hold it from reading a file until the new version is written
 
 # A scope: column -> value (equal) or (low, high) (low <= value < high). Dates are ISO text,
 # so comparing them as text is the same as comparing dates.
@@ -68,10 +71,11 @@ def read_rows(data_dir: Path, name: str) -> list[dict]:
     """All rows of a table, as dicts of strings."""
     if not is_remote(name):
         path = data_dir / name
-        if not path.exists():
-            return []
-        with open(path, encoding="utf-8", newline="") as f:
-            return list(csv.DictReader(f))
+        with LOCK:
+            if not path.exists():
+                return []
+            with open(path, encoding="utf-8", newline="") as f:
+                return list(csv.DictReader(f))
     cached = _cache.get(name)
     if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
         return [dict(r) for r in cached[1]]
@@ -96,10 +100,43 @@ def write_rows(data_dir: Path, name: str, rows: list[dict], fields: list[str],
             _request("POST", table, new)
         _cache.pop(name, None)
         return
-    with open(data_dir / name, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=fields)
-        w.writeheader()
-        w.writerows({k: r.get(k, "") for k in fields} for r in rows)
+    write_files(data_dir, {name: (rows, fields)})
+
+
+def write_files(data_dir: Path, files: dict[str, tuple[list[dict], list[str]]]) -> None:
+    """CSV backend: replace several files together, {name: (rows, fields)}. Each one is written in
+    full next to the old file and then swapped in; if a swap fails, the earlier ones are put back."""
+    with LOCK:
+        old = {n: (data_dir / n).read_bytes() if (data_dir / n).exists() else None for n in files}
+        done = []
+        try:
+            for name, (rows, fields) in files.items():
+                with open(data_dir / f"{name}.tmp", "w", encoding="utf-8", newline="") as f:
+                    w = csv.DictWriter(f, fieldnames=fields)
+                    w.writeheader()
+                    w.writerows({k: r.get(k, "") for k in fields} for r in rows)
+            for name in files:
+                os.replace(data_dir / f"{name}.tmp", data_dir / name)
+                done.append(name)
+        except OSError as e:
+            for name in done:
+                if old[name] is None:
+                    (data_dir / name).unlink(missing_ok=True)
+                else:
+                    (data_dir / name).write_bytes(old[name])
+            raise StorageError(f"cannot write {', '.join(files)}: {e}") from e
+        finally:
+            for name in files:
+                (data_dir / f"{name}.tmp").unlink(missing_ok=True)
+
+
+def rpc(function: str, **args) -> dict:
+    """Run a database function (supabase/atomic_writes.sql): one transaction, saved in full or not
+    at all. Whatever happens, the next read goes to the database and not to the cache."""
+    try:
+        return _request("POST", f"rpc/{function}", args)
+    finally:
+        _cache.clear()
 
 
 def in_scope(row: dict, scope: Scope) -> bool:
@@ -143,7 +180,7 @@ def _request(method: str, path: str, body=None):
     if body is not None:
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    if method != "GET":
+    if method != "GET" and not path.startswith("rpc/"):
         headers["Prefer"] = "return=minimal"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
