@@ -30,7 +30,7 @@ Hard (a schedule that breaks one is never shown):
 1. Every cell is staffed by exactly one employee.
 2. One post per shift per employee.
 3. At least 8 hours rest: never two consecutive shifts, including Saturday night of the
-   previous week followed by Sunday morning. Morning + night on the same day is allowed.
+   previous week followed by Sunday morning, and this Saturday night before a published next week. Morning + night on the same day is allowed.
 4. Nobody works a shift they marked X.
 5. At most target + 2 shifts a week.
 
@@ -50,7 +50,7 @@ one, every person who marked that shift and whose X, given up, really fixes the 
 | `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, three-month history (shifts, nights, weekend shifts) |
 | `solve_schedule` | week, unavailable[], available[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved), or `infeasible` with bottlenecks and suggestions |
 | `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft |
-| `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms; refused if the week changed since the draft was built) |
+| `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms; refused if the week changed since the draft was built; saved in full or not at all, and a repeated click saves once) |
 
 Names: an id, a full name or a first name. An ambiguous or unknown name returns `candidates`
 and the agent asks; it never guesses. A full name the manager never wrote, for a first name two

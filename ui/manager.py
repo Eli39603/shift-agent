@@ -38,6 +38,7 @@ def new_conversation() -> None:
     st.session_state.draft_id = None
     st.session_state.changed = set()
     st.session_state.infeasible = None
+    st.session_state.build_error = None
     st.session_state.proposal = None
 
 
@@ -307,6 +308,7 @@ def home_page() -> None:
     c1, c2, c3 = st.columns(3)
     if c1.button("בניית סידור", icon=":material/auto_fix_high:", use_container_width=True):
         r = tools.solve_schedule(week=week.isoformat())
+        st.session_state.build_error = r.get("error")
         if r.get("draft_id"):
             st.session_state.draft_id, st.session_state.infeasible = r["draft_id"], None
             st.session_state.changed, st.session_state.move_result = set(), None
@@ -320,6 +322,8 @@ def home_page() -> None:
     if assign:
         c3.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
                            icon=":material/download:", use_container_width=True)
+    if st.session_state.get("build_error"):
+        st.error(st.session_state.pop("build_error"))
     chat_section()
 
 
@@ -492,15 +496,17 @@ def requests_page() -> None:
                 change_table(pv["changes_vs_published"])
                 if c2.button("אישור ופרסום", key=f"approve_{rid}", icon=":material/check:", type="primary",
                              use_container_width=True):
-                    out = tools.publish_schedule(pv["draft_id"], note=f"בקשת שינוי של {name}")
+                    out = tools.publish_draft(pv["draft_id"], f"בקשת שינוי של {name}", rid, note)
                     if out.get("published"):
-                        core.answer_request(rid, True, note)
                         previews.pop(rid, None)
                         if st.session_state.week == week:
                             st.session_state.draft_id = None
                         st.toast(f"אושר ופורסם. {name.split()[0]} יקבל/תקבל התראה.", icon="✅")
                         st.rerun()
                     st.error(f'הפרסום נכשל: {out.get("error", "שגיאה")}')
+                    if out.get("stale"):      # this preview can no longer be published
+                        previews.pop(rid, None)
+                        st.caption("כדי לראות הצעה מעודכנת, לוחצים שוב על \"מי יחליף?\".")
             elif pv and pv.get("status") == "infeasible":
                 show_infeasible(pv)
             elif pv and pv.get("error"):

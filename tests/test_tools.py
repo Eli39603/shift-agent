@@ -360,3 +360,22 @@ def test_publish_refused_when_a_changed_shift_became_locked(monkeypatch):
     monkeypatch.setenv("DEMO_NOW", "2026-12-16T08:00")            # now Thursday evening is 2 days away
     out = tools.publish_schedule(r["draft_id"])
     assert out.get("locked") and core.published(WEEK13) == pub
+
+
+def test_running_out_of_time_is_not_reported_as_infeasible(monkeypatch):
+    monkeypatch.setattr(tools.solver, "TIME_LIMIT", 0.0)
+    r = tools.solve_schedule()
+    assert r.get("timeout") and "לא הושלמה" in r["error"] and r.get("status") != "infeasible"
+
+
+def test_saturday_night_rest_against_the_next_week():
+    """The next week is already published: whoever opens it on Sunday morning cannot work this
+    Saturday night."""
+    week = core.parse_week("next") - dt.timedelta(weeks=2)
+    early = core.works_first_morning_after(week)
+    assert early
+    r = core.validate(week, {**core.published(week), ("sat", "night", "control"): min(early)})
+    assert any(v["rule"] == "rest" and v["day"] == "sat" for v in r["violations"])
+    fresh = tools.solver.solve(week, core.unavailable(week))
+    assert fresh["status"] == "ok"
+    assert not early & {fresh["assign"][("sat", "night", p)] for p in core.POSTS}

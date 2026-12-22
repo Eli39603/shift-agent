@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import datetime as dt
 import itertools
+import uuid
 
 import core
 import solver
 import storage
 
 HISTORY_WEEKS = 13   # three months
+TIMEOUT_TEXT = ("הבדיקה לא הושלמה: נגמר זמן החישוב לפני שנמצאה תשובה. זה לא אומר שאין סידור אפשרי. "
+                "כדאי לנסות שוב.")
 MAX_DRAFTS = 200     # drafts live in process memory; the oldest are dropped
 _DRAFTS: dict[str, dict] = {}
 _ids = itertools.count(1)
@@ -109,7 +112,8 @@ def _draft(week: dt.date, assign: dict, x_set: set, notes: list[str], base: dict
         _DRAFTS.pop(next(iter(_DRAFTS)))
     _DRAFTS[draft_id] = {"week": week, "assign": dict(assign), "x_set": set(x_set), "notes": list(notes),
                          "published_before": base, "x_file_before": core.unavailable(week),
-                         "pins": dict(pins or {}), "blocked": set(blocked or ())}
+                         "pins": dict(pins or {}), "blocked": set(blocked or ()),
+                         "op_id": str(uuid.uuid4())}   # publishing twice with it saves once
     return draft_id
 
 
@@ -187,6 +191,8 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
         (c, e) = hit
         return _locked_error(c, core.employee_by_id()[e]["name"])
     result = solver.solve(w, x_set, base=base or None, pins={**pins, **frozen}, blocked=blocked)
+    if result["status"] == "timeout":
+        return {"error": TIMEOUT_TEXT, "timeout": True}
     if result["status"] != "ok":
         return _infeasible(w, x_set, notes)
 
@@ -283,6 +289,8 @@ def move_shift(draft_id: str, employee_id: int, from_cell: tuple[str, str, str],
     if from_cell[:2] != to_cell[:2]:          # same shift, other post: no need to block the shift
         blocked.add((employee_id, *from_cell[:2]))
     result = solver.solve(w, x_set, base=assign, pins=pins, blocked=blocked)
+    if result["status"] == "timeout":
+        return {"error": TIMEOUT_TEXT, "timeout": True}
     if result["status"] != "ok":
         return {"error": f"אי אפשר להזיז את {name} ל{_label(*to_cell)} בלי לשבור כלל "
                          "(מנוחה של 8 שעות, X'ים, או מכסת משמרות). המהלכים הקודמים נשארו."}
@@ -349,36 +357,36 @@ def validate_schedule(week: str = "next", draft_id: str | None = None, swaps: li
 def publish_schedule(draft_id: str, note: str = "") -> dict:
     """Save a draft as the week's published schedule, with its availability changes.
     A write action: the agent loop never runs it; the UI does after the manager confirms."""
+    return publish_draft(draft_id, note)
+
+
+def publish_draft(draft_id: str, note: str = "", request_id: str | None = None, answer_note: str = "") -> dict:
+    """publish_schedule, and with `request_id` also approve that change request: one save, all or
+    nothing. The agent cannot reach `request_id`; only the requests page passes it."""
     d = _DRAFTS.get(draft_id)
     if d is None:
         return {"error": f"לא נמצא טיוטה {draft_id}"}
     w, assign = d["week"], d["assign"]
-    if core.published(w) != (d["published_before"] or {}):
-        return {"error": "הסידור של השבוע הזה השתנה מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש."}
-    if core.unavailable(w) != d["x_file_before"]:   # an employee sent new X's from the app meanwhile
-        return {"error": "עובדים עדכנו X'ים מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש כדי לא לדרוס אותם."}
     check = core.validate(w, assign, d["x_set"])
     if not check["valid"]:
         return {"error": "הטיוטה לא עוברת בדיקה ולא נשמרה", "violations": check["violations"]}
-    pub_now = core.published(w)
-    late = [c for c, e in core.locked_cells(w, pub_now).items() if assign.get(c) != e]
-    if late:   # time passed since the draft was built: a shift it changes is now less than 2 days away
-        return _locked_error(late[0])
-    end = w + dt.timedelta(days=7)
-    in_week = lambda r: w <= dt.date.fromisoformat(r["date"]) < end  # noqa: E731
-    rows = [r for r in core.read_csv("schedules.csv") if not in_week(r)]
-    rows += [{"date": r["date"], "shift": r["shift"], "post": r["post"], "employee_id": r["employee_id"]}
-             for r in _rows(assign, w)]
-    rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), r["post"]))
-    x_rows = [r for r in core.read_csv("availability.csv") if not in_week(r)]
-    x_rows += [{"employee_id": e, "date": core.day_date(w, day).isoformat(), "shift": s}
-               for e, day, s in sorted(d["x_set"], key=lambda k: (core.SLOT_INDEX[k[1:]], k[0]))]
-    x_rows.sort(key=lambda r: (r["date"], core.SHIFTS.index(r["shift"]), int(r["employee_id"])))
-    scope = {"date": (w.isoformat(), end.isoformat())}
     try:
-        core.write_csv("schedules.csv", rows, ["date", "shift", "post", "employee_id"], scope)
-        core.write_csv("availability.csv", x_rows, ["employee_id", "date", "shift"], scope)
+        r = core.save_week(w, assign, d["x_set"], d["published_before"] or {}, d["x_file_before"], d["op_id"],
+                           str(note)[:300], request_id, str(answer_note).strip()[:200])
     except storage.StorageError:
-        return {"error": "הסידור לא נשמר: אין חיבור למאגר הנתונים. כדאי לנסות שוב בעוד דקה."}
+        return {"error": "המאגר לא אישר שהסידור נשמר. הסידור הקודם לא נמחק. כדאי לנסות שוב בעוד דקה: "
+                         "ניסיון חוזר לא יפרסם פעמיים.", "retry": True}
+    if r["status"] == "locked":   # time passed since the draft was built
+        return _locked_error(r["cell"])
+    if r["status"] in NOT_SAVED:
+        return {"error": NOT_SAVED[r["status"]], "stale": True}
     return {"published": True, "week_start": w.isoformat(), "shifts": len(assign), "note": note[:300],
             "changes_applied": d["notes"]}
+
+
+NOT_SAVED = {
+    "stale_schedule": "הסידור של השבוע הזה השתנה מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש.",
+    "stale_x": "עובדים עדכנו X'ים מאז שהטיוטה נבנתה. יש לבנות טיוטה מחדש כדי לא לדרוס אותם.",
+    "rest": "הסידור של שבוע סמוך השתנה, ועכשיו אין 8 שעות מנוחה בין השבועות. יש לבנות טיוטה מחדש.",
+    "request_answered": "כבר ענו על הבקשה הזו, ולכן הסידור לא שונה.",
+}

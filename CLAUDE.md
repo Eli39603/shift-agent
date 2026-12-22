@@ -33,7 +33,7 @@ ui/manager.py      # manager app: weekly schedule (by post / by employee), chat,
 ui/employee.py     # employee app (phone): mark and send X's, see the published schedule
 ui/style.py        # shared CSS and renderers (board_html, page_header, tiles)
 data/generate.py   # synthetic data, seed 42, three months of history
-supabase/          # schema.sql + seed.py
+supabase/          # schema.sql, atomic_writes.sql (transactions; run before deploying) + seed.py
 tests/             # pytest: rules + solver, tools, storage (fake Supabase), agent loop (fake model), scorer
 eval/              # questions.json (32, dev), heldout.json (12), scoring.py, run_eval.py, report.py, results/
 docs/              # screenshot for the README (landing page goes here too)
@@ -53,6 +53,7 @@ docs/              # screenshot for the README (landing page goes here too)
 
 ## Testing
 - `ruff check .` and `pytest -q` (no API key needed; each test runs on a private copy of `data/`).
+  tests/test_postgres.py needs TEST_DATABASE_URL (a throwaway PostgreSQL; CI has one), else it is skipped.
   CI runs both on every PR; main accepts changes only through a PR with CI green.
 - Agent answers are measured by the evaluation set:
   `python eval/run_eval.py --model <id>` (resumable), then `python eval/report.py`.

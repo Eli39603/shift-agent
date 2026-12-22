@@ -162,11 +162,12 @@ months of published schedules before the planning week.
 Data storage. Locally everything is in the CSV files in `data/`. The live app keeps the four
 tables that change while it runs (`availability`: the X's, `submissions`, `schedules`, `requests`:
 the change requests) in Supabase, so X's that employees send and published schedules survive a restart. To set it up:
-run `supabase/schema.sql` in the project's SQL editor, put `STORAGE=supabase`, `SUPABASE_URL`
+run `supabase/schema.sql` and then `supabase/atomic_writes.sql` in the project's SQL editor, put `STORAGE=supabase`, `SUPABASE_URL`
 and `SUPABASE_KEY` (the secret key) in `.env` or in Streamlit Secrets, and copy the synthetic
-data with `python supabase/seed.py` (run it again to reset the demo). A write replaces only the
-rows it owns, such as one employee's X's for one week, so two employees who send at the same
-time do not overwrite each other. Tests and the evaluation always use the local CSV files.
+data with `python supabase/seed.py` (run it again to reset the demo). Every save
+is one database transaction: a week is published in full or not at all, two people who save the
+same week run one after the other, and a draft built on an older version is refused.
+`supabase/atomic_writes_down.sql` undoes the functions. Tests and the evaluation always use the local CSV files.
 
 ## Repository
 
@@ -180,11 +181,11 @@ time do not overwrite each other. Tests and the evaluation always use the local 
 | `app.py` | Login, then the manager app or the employee app |
 | `ui/` | `manager.py` (schedule, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
-| `supabase/` | `schema.sql` (tables) and `seed.py` (copy the synthetic data) |
+| `supabase/` | `schema.sql` (tables), `atomic_writes.sql` (all-or-nothing saves) and `seed.py` (copy the synthetic data) |
 | `docs/` | Landing page (GitHub Pages), report PDF, demo video, manager guide, availability rules, glossary |
 | `report/` | Source of the report (`report.html`, printed to `docs/report.pdf`) |
 | `scripts/` | `record_demo.py`: records the demo video against a local CSV copy of the app |
-| `tests/` | 107 tests: rules and solver, tools, storage (fake Supabase), agent loop with a fake model, scorer |
+| `tests/` | 157 tests: rules and solver, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
 
