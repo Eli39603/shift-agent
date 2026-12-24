@@ -490,9 +490,11 @@ def _run_once(history: list[dict], client, model: str, max_steps: int, prompt: s
         try:
             response = client.chat.completions.create(
                 model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0)
-        except (openai.APIConnectionError, openai.APIStatusError) as e:   # also no answer within CALL_SECONDS
+        except openai.APIError as e:            # also no answer within CALL_SECONDS
             code = _api_error(e)
             return _result(FRIENDLY[code], steps, code, None, calls_made)
+        if not getattr(response, "choices", None):      # OpenRouter may send an error with status 200
+            return _result(FRIENDLY["provider"], steps, "provider", None, calls_made)
 
         msg = response.choices[0].message
         calls = msg.tool_calls or []

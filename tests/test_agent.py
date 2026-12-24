@@ -356,6 +356,15 @@ def test_no_answer_in_time_moves_to_the_next_model(monkeypatch):
     assert r["answer"] == "עניתי" and r["model"] == agent.COMPARED[1] and r["skipped"] == [agent.COMPARED[0]]
 
 
+def test_an_error_sent_as_an_answer_moves_to_the_next_model(monkeypatch):
+    """OpenRouter may send an error with status 200: a response without choices."""
+    clients = {agent.COMPARED[0]: FakeClient([SimpleNamespace(choices=None, error={"code": 502})]),
+               agent.COMPARED[1]: FakeClient([reply("עניתי")])}
+    monkeypatch.setattr(agent, "make_client", clients.get)
+    r = agent.run_agent(ask(), model=agent.COMPARED[0], fallback=True)
+    assert r["answer"] == "עניתי" and r["model"] == agent.COMPARED[1] and r["skipped"] == [agent.COMPARED[0]]
+
+
 def test_a_slow_question_does_not_go_through_every_model(monkeypatch):
     clock = iter(range(0, 10_000, agent.TURN_SECONDS + 1))
     monkeypatch.setattr(agent.time, "monotonic", lambda: next(clock))
