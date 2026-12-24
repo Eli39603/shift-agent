@@ -282,8 +282,9 @@ def center(page, locator) -> None:
 
 def landing(page) -> None:
     page.route("**/eval/wilson.png", lambda route: route.fulfill(path=ROOT / "eval" / "wilson.png"))
-    page.goto(LANDING + "#results", wait_until="domcontentloaded")     # the videos may load for longer
-    page.wait_for_function("[...document.images].every(i => i.complete)", timeout=60_000)
+    page.goto(LANDING + "#results", timeout=60_000)    # not "networkidle": the videos keep loading
+    page.wait_for_function("document.fonts.status === 'loaded'")
+    page.evaluate("document.querySelector('#results').scrollIntoView({behavior: 'instant'})")
     look(page, 4)                              # c/R and the Wilson interval
     center(page, page.locator("#results figure"))
     look(page, 3)
