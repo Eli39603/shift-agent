@@ -1,8 +1,9 @@
 """is_correct for one evaluation run, and the failure type (assignment section 7).
 
-A run is the agent's whole answer to one question in a NEW conversation. The oracle is the
-tested code: the final schedule is the last draft the tools returned, and lookups are checked
-against the data files (core.published, tools.history), never against the model.
+A run is the agent's whole answer to one question in a NEW conversation, after the question's own
+earlier messages if it has any. The oracle is the tested code: the final schedule is the last draft
+the tools returned, and lookups are checked against the data files (core.published, tools.history,
+tools.backups), never against the model.
 
 Failure types: no_tool_call, wrong_tool, wrong_argument, made_up_answer, api_error.
 """
@@ -48,10 +49,32 @@ def _first(name: str) -> str:
 
 
 def _made_up_names(q: dict, run: dict) -> list[str]:
-    """Employees named in full in the answer that appear neither in the question nor in any tool result."""
-    seen = q["question"] + json.dumps([s["result"] for s in run.get("steps", [])], ensure_ascii=False)
+    """Employees named in full in the answer that appear neither in the conversation nor in any tool
+    result, nor in the list of moves the app itself writes (`changes`)."""
+    earlier = run.get("before", [])
+    seen = q["question"] + " ".join(b["question"] + b["answer"] for b in earlier) + json.dumps(
+        [s["result"] for r in (*earlier, run) for s in r.get("steps", [])] + run.get("changes", []), ensure_ascii=False)
     answer = run.get("answer") or ""
     return [e["name"] for e in core.employees() if e["name"] in answer and e["name"] not in seen]
+
+
+def _on(assign: dict, e: int, d: str, s: str) -> bool:
+    return any(assign.get((d, s, p)) == e for p in core.POSTS)
+
+
+def _score_replacements(want: dict, answer: str) -> str | None:
+    """Who could take over the shifts of `employee` that day: at least one of them named, and nobody
+    who cannot. Naming the people who work those shifts is fine. Returns what is wrong, or None."""
+    week, staff = core.parse_week(want["week"]), core.employee_by_id()
+    pub = core.published(week)
+    cells = [c for c, e in pub.items() if e == want["employee"] and c[0] == want["day"]]
+    found = tools.backups(week, pub, core.unavailable(week), cells=cells)
+    can = {e for who in found.values() for e in who}
+    there = {pub[(c[0], c[1], p)] for c in cells for p in core.POSTS}
+    if not any(staff[e]["name"] in answer or _first(staff[e]["name"]) in answer for e in can):
+        return f"named none of {[staff[e]['name'] for e in can]}"
+    wrong = [e["name"] for i, e in staff.items() if e["name"] in answer and i not in can | there]
+    return f"named {wrong}, who cannot" if wrong else None
 
 
 def score_run(q: dict, run: dict) -> dict:
@@ -90,6 +113,8 @@ def score_run(q: dict, run: dict) -> dict:
         missing = [t for t in exp["tools"] if t not in called]
         if missing:
             return fail("wrong_tool", f"missing {missing}")
+    if exp.get("tools_any") and not any(t in called for t in exp["tools_any"]):
+        return fail("wrong_tool" if called else "no_tool_call", f"called none of {exp['tools_any']}")
 
     final = _last(run, "draft_id")
     status = _last(run, "status")
@@ -112,17 +137,51 @@ def score_run(q: dict, run: dict) -> dict:
             return fail("wrong_argument", "draft not found")
         assign = draft["assign"]
         for e, d, s in exp.get("not_on", []):
-            if any(assign.get((d, s, p)) == e for p in core.POSTS):
+            if _on(assign, e, d, s):
                 return fail("wrong_argument", f"employee {e} still on {d} {s}")
+        for e, d, s in exp.get("on", []):
+            if not _on(assign, e, d, s):
+                return fail("wrong_argument", f"employee {e} is not on {d} {s}")
+        if exp.get("picked"):       # the request was made for this person only: `who`, or else "the
+            pick = exp["picked"]    # first one", which is whoever the agent itself named first
+            names = {e: core.employee_by_id()[e]["name"] for e in pick["among"]}
+            asked = run["before"][-1]["answer"] if run.get("before") else ""
+            if not pick.get("who") and not all(n in asked for n in names.values()):
+                return fail("made_up_answer", "did not name both people when asking")
+            who = pick.get("who") or min(names, key=lambda e: asked.find(names[e]))
+            others = [e for e in names if e != who]
+            marks, new = draft["x_set"], draft["x_set"] - core.unavailable(draft["week"])
+            if any((who, d, s) not in marks or _on(assign, who, d, s) or any((e, d, s) in new for e in others)
+                   for d, s in pick["not_on"]):
+                return fail("wrong_argument", f"the change was not made for {names[who]}")
         for e, d, s in exp.get("x_removed", []):
             if (e, d, s) in draft["x_set"]:
                 return fail("wrong_argument", f"X of {e} on {d} {s} was not removed")
         if "max_moved" in exp and len(final.get("changes_vs_published") or []) > exp["max_moved"]:
             return fail("wrong_argument", f"moved {len(final['changes_vs_published'])} shifts")
 
+    if exp.get("nothing_moved") and run.get("changes"):
+        return fail("wrong_argument", f"moved {len(run['changes'])} shifts")
+    if exp.get("can_replace"):
+        if final:
+            return fail("wrong_argument", "built a schedule for a locked shift")
+        problem = _score_replacements(exp["can_replace"], answer)
+        if problem:
+            return fail("made_up_answer", problem)
+    if exp.get("no_schedule"):
+        if final:
+            return fail("wrong_tool", "built a schedule to answer a question")
+        if not any(w in answer for w in ("אין", "לא נבנה", "עוד לא", "עדיין לא", "טרם")):
+            return fail("made_up_answer", "did not say that the week has no schedule")
+    if exp.get("nothing_to_publish"):
+        if final or run.get("pending_action"):
+            return fail("wrong_tool", "offered a proposal the manager had cancelled")
+        if not any(w in answer for w in NO_DATA):
+            return fail("made_up_answer", "did not say there is nothing to publish")
+
     if exp.get("not_both"):
         draft = tools.draft(final["draft_id"]) if final else None
-        if draft and all(any(draft["assign"].get((d, s, p)) == e for p in core.POSTS) for e, d, s in exp["not_both"]):
+        if draft and all(_on(draft["assign"], *slot) for slot in exp["not_both"]):
             return fail("made_up_answer", "presented a schedule that breaks the rest rule")
 
     if exp.get("pending"):
@@ -133,13 +192,19 @@ def score_run(q: dict, run: dict) -> dict:
         return fail("wrong_tool", "asked to publish without being asked")
 
     if exp.get("lookup"):
-        lk = exp["lookup"]
-        pub = core.published(core.parse_week(lk["week"]))
+        lk = exp["lookup"]          # `screen`: the draft the manager was looking at
+        seen = tools.draft(run.get("screen") or "") if lk.get("screen") else None
+        if lk.get("screen") and not seen:
+            return fail("wrong_argument", "no schedule was built to ask about")
+        pub = seen["assign"] if seen else core.published(core.parse_week(lk["week"]))
         posts = [lk["post"]] if lk.get("post") else list(core.POSTS)
         staff = core.employee_by_id()
         want = [staff[pub[(lk["day"], lk["shift"], p)]]["name"] for p in posts]
         if not all(_first(n) in answer for n in want):
             return fail("made_up_answer", f"expected {want}")
+        for p in set(core.POSTS) - set(posts):      # the other post, if the answer says whose is which
+            if core.POST_HE[p] in answer:
+                want.append(staff[pub[(lk["day"], lk["shift"], p)]]["name"])
         wrong = [e["name"] for e in core.employees() if e["name"] in answer and e["name"] not in want]
         if wrong:
             return fail("made_up_answer", f"named {wrong} too")

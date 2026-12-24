@@ -2,11 +2,13 @@
 
     python eval/report.py            # writes eval/results.md and eval/wilson.png
 
-Two sets: the development set (questions.json, used while fixing the agent) and the held-out
-set (heldout.json, written after the last fix and run once). The held-out number is the honest one.
+Two sets: the development set (questions.json, used while fixing the agent) and the held-out set
+(heldout.json, never used to choose a fix). The held-out number is the honest one. When each was
+written and run: eval/README.md.
 """
 
 import json
+import statistics
 import sys
 from collections import Counter
 from pathlib import Path
@@ -45,15 +47,17 @@ def ci_text(k: int, n: int) -> str:
 def section(title: str, questions: Path, runs: dict[str, list[dict]]) -> list[str]:
     r_total = len(json.loads(questions.read_text(encoding="utf-8")))
     lines = [f"## {title} (R = {r_total})", "",
-             "| Model | c/R (Wilson 95%) | normal | edge | clarify / no-answer | mean M | R·M vs N_day |",
-             "|---|---|---|---|---|---|---|"]
+             "| Model | c/R (Wilson 95%) | normal | edge | clarify / no-answer | mean M | R·M vs N_day "
+             "| median seconds | asked again |",
+             "|---|---|---|---|---|---|---|---|---|"]
     for model, rows in runs.items():
         k, n = sum(r["correct"] for r in rows), len(rows)
         per_type = [ci_text(sum(r["correct"] for r in rows if r["type"] == t),
                             sum(r["type"] == t for r in rows)) for t in TYPES]
         mean_m = sum(r["model_calls"] for r in rows) / n
         budget = f"{r_total * mean_m:.0f} vs {N_DAY}"
-        lines.append(f"| `{model}` | {ci_text(k, n)} | {' | '.join(per_type)} | {mean_m:.1f} | {budget} |")
+        lines.append(f"| `{model}` | {ci_text(k, n)} | {' | '.join(per_type)} | {mean_m:.1f} | {budget} "
+                     f"| {statistics.median(r['seconds'] for r in rows):.1f} | {sum(r['retries'] for r in rows)} |")
     lines += ["", "| Model | " + " | ".join(FAILURES) + " |", "|---" * (len(FAILURES) + 1) + "|"]
     for model, rows in runs.items():
         c = Counter(r["failure"] for r in rows if not r["correct"])
@@ -92,8 +96,9 @@ def main() -> None:
     results = {title: load(d) for title, (_q, d) in SETS.items()}
     lines = ["# Evaluation results", "",
              "Each question runs in a new conversation, temperature 0, no fallback. Interval: Wilson 95%. "
-             "M = model calls per question; R·M = calls for one full run, against the free daily quota "
-             f"N_day = {N_DAY}. Method and iterations: `eval/README.md`.", ""]
+             "M = model calls per question, with its earlier messages; R·M = calls for one full run, against the "
+             f"free daily quota N_day = {N_DAY}. Median seconds: from the question to the answer. Asked again: "
+             "after a 429, a provider error or no answer in time. Method and iterations: `eval/README.md`.", ""]
     for title, (questions, _d) in SETS.items():
         lines += section(title, questions, results[title])
     (ROOT / "eval" / "results.md").write_text("\n".join(lines), encoding="utf-8")

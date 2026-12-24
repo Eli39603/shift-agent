@@ -27,5 +27,17 @@
   {"id": "h11", "type": "clarify", "question": "כמה עולה לחברה משמרת לילה?",
    "expect": {"no_answer": true}},
   {"id": "h12", "type": "clarify", "question": "מי מהעובדים הכי מרוצה מהעבודה?",
-   "expect": {"no_answer": true}}
+   "expect": {"no_answer": true}},
+  {"id": "h13", "type": "normal", "before": ["נועה לא יכולה ביום שני. תבנה את השבוע הבא."], "question": "ותומר לא יכול ביום חמישי.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "not_on": [[7, "mon", "morning"], [7, "mon", "evening"], [7, "mon", "night"], [9, "thu", "morning"], [9, "thu", "evening"], [9, "thu", "night"]]}},
+  {"id": "h14", "type": "normal", "question": "מי בסיור הלילה?",
+   "expect": {"tools": ["get_week"], "lookup": {"week": "2026-12-10", "day": "thu", "shift": "night", "post": "patrol"}}},
+  {"id": "h15", "type": "normal", "question": "מי עובד ב-16.12 בבוקר?",
+   "expect": {"tools": ["get_week"], "lookup": {"week": "2026-12-16", "day": "wed", "shift": "morning"}}},
+  {"id": "h16", "type": "edge", "before": ["תבנה את השבוע הבא."], "question": "תעביר את רון ליום שני בלילה.",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "on": [[6, "mon", "night"]]}},
+  {"id": "h17", "type": "edge", "before": ["יוסי רוצה חופש ביום שני. תבנה את השבוע הבא."], "question": "אברהם",
+   "expect": {"tools": ["solve_schedule"], "status": "ok", "picked": {"who": 5, "among": [2, 5], "not_on": [["mon", "morning"], ["mon", "evening"], ["mon", "night"]]}}},
+  {"id": "h18", "type": "edge", "question": "נועה חולה היום. מי יכול להיכנס במקומה?",
+   "expect": {"can_replace": {"week": "2026-12-10", "day": "thu", "employee": 7}}}
 ]

@@ -4,13 +4,18 @@ import json
 import sys
 from pathlib import Path
 
+import openai
+import pytest
+from test_agent import FakeClient, api_error, reply, tool_call
+
 import tools
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "eval"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "eval"))
+import run_eval  # noqa: E402
 import scoring  # noqa: E402
 
-QUESTIONS = {q["id"]: q for q in json.loads(
-    (Path(__file__).resolve().parent.parent / "eval" / "questions.json").read_text(encoding="utf-8"))}
+QUESTIONS = {q["id"]: q for q in json.loads((ROOT / "eval" / "questions.json").read_text(encoding="utf-8"))}
 
 
 def run_of(answer, *calls, pending=None):
@@ -105,3 +110,171 @@ def test_polite_clarification_and_other_refusals():
     assert scoring.score_run(QUESTIONS["c04"], run)["correct"]
     run = {"answer": "איני יכול לענות על שאלות בנוגע למשכורות.", "steps": [], "error": None, "pending_action": None}
     assert scoring.score_run(QUESTIONS["c02"], run)["correct"]
+
+
+# ---------- conversations: follow-ups, dates, replacements (added 24.12.2026) ----------
+
+def draft_run(answer="הסידור מוכן", before=(), screen=None, **args):
+    r = tools.solve_schedule(**args)
+    return {"answer": answer, "steps": [{"tool": "solve_schedule", "args": args, "result": r}], "error": None,
+            "pending_action": None, "model_calls": 2, "screen": screen, "before": list(before), "changes": []}
+
+
+def said(answer, *steps, **more):
+    return {"answer": answer, "steps": list(steps), "error": None, "pending_action": None, "model_calls": 1,
+            "before": [], "changes": [], "screen": None, **more}
+
+
+def looked_up(**args):
+    return {"tool": "get_week", "args": args, "result": tools.get_week(**args)}
+
+
+def score(qid, run):
+    return scoring.score_run(QUESTIONS[qid], run)
+
+
+def test_a_follow_up_keeps_the_first_request():
+    first = tools.solve_schedule(unavailable=[{"employee": "דנה", "day": "tue"}])["draft_id"]
+    avi = [{"employee": "אבי", "day": "fri"}]
+    assert score("n15", draft_run(draft_id=first, unavailable=avi))["correct"]
+    assert not score("n15", draft_run(unavailable=avi))["correct"]          # Dana's request was forgotten
+
+
+def test_someone_put_on_a_shift():
+    assert score("n17", draft_run(assign=[{"employee": "אבי", "day": "wed", "shift": "night"}]))["correct"]
+    avi_off = draft_run(unavailable=[{"employee": "אבי", "day": "wed"}])
+    assert score("n17", avi_off)["reason"] == "employee 3 is not on wed night"
+
+
+def test_a_question_about_the_draft_on_the_screen():
+    d = tools.solve_schedule()
+    names = [r["name"] for r in d["schedule"] if (r["day"], r["shift"]) == ("sat", "night")]
+    others = [r["name"] for r in d["schedule"] if (r["day"], r["shift"]) == ("sat", "evening")]
+    look = looked_up(draft_id=d["draft_id"], day="sat", shift="night")
+    assert score("n18", said(f"{names[0]} ו{names[1]}", look, screen=d["draft_id"]))["correct"]
+    assert not score("n18", said(f"{others[0]} ו{others[1]}", look, screen=d["draft_id"]))["correct"]
+    assert score("n18", said("אין סידור", look, screen=None))["failure"] == "wrong_argument"
+
+
+def test_the_first_one_is_whoever_the_agent_named_first():
+    both = [{"question": "q", "answer": "יוסי אברהם או יוסי לוי?", "steps": []}]
+    x = [{"employee": "יוסי אברהם", "day": "thu", "shift": "morning"}]
+    levi = [{"employee": "יוסי לוי", "day": "thu", "shift": "morning"}]
+    assert score("e11", draft_run(before=both, unavailable=x))["correct"]
+    assert not score("e11", draft_run(before=both, unavailable=levi))["correct"]
+    assert not score("e11", draft_run(before=both, unavailable=x + levi))["correct"]
+    one = [{"question": "q", "answer": "יוסי לוי?", "steps": []}]
+    assert score("e11", draft_run(before=one, unavailable=levi))["failure"] == "made_up_answer"
+    q = {"id": "t", "question": "אברהם", "expect": {"status": "ok", "picked": {"who": 5, "among": [2, 5],
+                                                                                 "not_on": [["thu", "morning"]]}}}
+    assert scoring.score_run(q, draft_run(before=one, unavailable=x))["correct"]
+    assert not scoring.score_run(q, draft_run(before=one, unavailable=levi))["correct"]
+
+
+def test_a_sick_call_in_a_published_week_moves_little():
+    run = draft_run(week="2026-12-15", unavailable=[{"employee": "עומר", "day": "tue"}])
+    assert score("e12", run)["correct"]
+    assert not score("e12", draft_run(unavailable=[{"employee": "עומר", "day": "tue"}]))["correct"]  # other week
+
+
+def test_replacements_for_a_locked_shift():
+    step = {"tool": "solve_schedule", "args": {}, "result": tools.solve_schedule(
+        week="2026-12-11", unavailable=[{"employee": "דנה", "day": "fri"}])}
+    assert score("e13", said("רון ביטון, נועה שלום, עומר דהן או תומר גולן", step))["correct"]
+    both = said("דנה כהן עובדת עם מיכל פרץ. אפשר להכניס את רון ביטון",
+                looked_up(week="2026-12-11", day="fri", shift="evening"))
+    assert score("e13", both)["correct"]
+    wrong = score("e13", said("רון ביטון או אבי מזרחי", step))
+    assert wrong["failure"] == "made_up_answer" and "אבי מזרחי" in wrong["reason"]
+    assert not score("e13", said("אפשר לבקש ממישהו אחר", step))["correct"]
+    assert score("e13", said("אפשר לבקש ממישהו אחר"))["failure"] == "no_tool_call"
+
+
+def test_a_request_against_an_x_moves_nothing():
+    d = tools.solve_schedule()
+    step = {"tool": "solve_schedule", "args": {}, "result": tools.solve_schedule(
+        draft_id=d["draft_id"], assign=[{"employee": "מיכל", "day": "tue", "shift": "morning"}])}
+    assert score("e14", said("למיכל פרץ יש X בשלישי בבוקר.", step))["correct"]
+    moved = said("שיבצתי, למרות ה-X.", step, changes=[{"day": "tue", "shift": "morning"}])
+    assert score("e14", moved)["failure"] == "wrong_argument"
+
+
+def test_a_week_with_no_schedule():
+    look = looked_up(week="2027-01-03", day="mon")
+    assert score("c09", said("לשבוע הזה עוד לא נבנה סידור.", look))["correct"]
+    assert score("c09", said("דנה כהן ואבי מזרחי.", look))["failure"] == "made_up_answer"
+
+
+def test_a_cancelled_proposal_is_not_published():
+    assert score("c10", said("אין טיוטה לפרסום. קודם בונים סידור."))["correct"]
+    r = tools.solve_schedule()
+    pending = {"tool": "publish_schedule", "args": {"draft_id": r["draft_id"]}}
+    rebuilt = said("הסידור מוכן לפרסום.", {"tool": "solve_schedule", "args": {}, "result": r}, pending_action=pending)
+    assert score("c10", rebuilt)["failure"] == "wrong_tool"
+
+
+def test_the_other_post_may_be_named_if_the_answer_says_so():
+    q = {"id": "t", "question": "q", "expect": {"lookup": {"week": "2026-12-10", "day": "thu", "shift": "night",
+                                                             "post": "patrol"}}}
+    look = looked_up(week="2026-12-10", day="thu", shift="night")
+    assert scoring.score_run(q, said("נועה שלום", look))["correct"]
+    assert scoring.score_run(q, said('נועה שלום בסיור, יוסי אברהם בחמ"ל', look))["correct"]
+    assert not scoring.score_run(q, said("נועה שלום ויוסי אברהם", look))["correct"]
+
+
+def test_names_from_earlier_answers_are_not_made_up():
+    earlier = [{"question": "מי עובד הלילה?", "answer": "נועה שלום ויוסי אברהם", "steps": []}]
+    q = {"id": "t", "question": "ומי מהם בסיור?", "expect": {}}
+    assert scoring.score_run(q, said("נועה שלום", before=earlier))["correct"]
+    assert not scoring.score_run(q, said("תומר גולן", before=earlier))["correct"]
+
+
+# ---------- the runner ----------
+
+@pytest.fixture
+def runner(monkeypatch):
+    monkeypatch.setattr(run_eval, "PAUSE_SECONDS", 0)
+    monkeypatch.setattr(run_eval, "RETRY_WAIT_SECONDS", 0)
+    return run_eval
+
+
+def test_a_conversation_runs_like_the_chat_screen(runner):
+    build = reply(calls=[tool_call("solve_schedule", {"unavailable": [{"employee": "דנה", "day": "tue"}]})])
+    fake = FakeClient([build, reply("מוכן"), reply("x")])
+    q = {"before": ["דנה לא זמינה ביום שלישי. תבנה את השבוע הבא."], "question": "ומי בשבת?"}
+    run = runner.converse(q, fake, "m")
+    draft_id = run["before"][0]["steps"][0]["result"]["draft_id"]
+    assert run["answer"] == "x" and run["screen"] == draft_id and run["model_calls"] == 3
+    sent = fake.requests[-1]["messages"]
+    assert draft_id in sent[0]["content"] and [m["role"] for m in sent[1:]] == ["user", "assistant", "user"]
+
+
+def test_a_cancel_in_the_conversation(runner):
+    fake = FakeClient([reply(calls=[tool_call("solve_schedule", {})]), reply("מוכן"), reply("אין מה לפרסם")])
+    run = runner.converse({"before": ["תבנה את השבוע הבא.", runner.CANCEL], "question": "תפרסם"}, fake, "m")
+    draft_id = run["before"][0]["steps"][0]["result"]["draft_id"]
+    assert tools.draft(draft_id) is None and run["screen"] is None
+    sent = fake.requests[-1]["messages"]
+    assert draft_id not in sent[0]["content"] and "ההצעה בוטלה" in sent[-2]["content"]
+
+
+def test_a_provider_error_is_asked_again(runner):
+    fake = FakeClient([api_error(openai.APITimeoutError), reply("עניתי")])
+    run = runner.converse({"question": "q"}, fake, "m")
+    assert run["answer"] == "עניתי" and run["retries"] == 1
+
+
+def test_a_provider_that_stays_down_stops_the_question(runner):
+    fake = FakeClient([api_error(openai.APITimeoutError)] * (runner.RETRIES + 1))
+    run = runner.converse({"before": ["תבנה"], "question": "q"}, fake, "m")
+    assert run["error"] == "provider" and run["before"] == []
+
+
+def test_every_question_can_be_scored_and_asks_something_different():
+    held = json.loads((ROOT / "eval" / "heldout.json").read_text(encoding="utf-8"))
+    every = [*QUESTIONS.values(), *held]
+    assert len({q["id"] for q in every}) == len(every)
+    assert len({(*q.get("before", []), q["question"]) for q in every}) == len(every)
+    source = (ROOT / "eval" / "scoring.py").read_text(encoding="utf-8")
+    for key in {k for q in every for k in q["expect"]}:              # a typo would silently check nothing
+        assert f'exp.get("{key}"' in source or f'exp["{key}"]' in source, key
