@@ -82,10 +82,10 @@ table.grid th small {display: block; color: var(--muted); font-weight: 400;}
 table.grid th.wk, table.grid td.wk {background: #FBF8F1;}
 table.grid td {border-top: 1px solid #EEF2EF; padding: 5px 4px; text-align: center; vertical-align: middle;
                min-width: 86px;}
-table.grid td.who {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 120px;}
+table.grid td.who {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 104px;}
 table.grid td.who b {color: var(--navy);} table.grid td.who small {color: var(--muted); display: block;}
-table.grid td.cnt, table.grid th.cnt {font-weight: 700; color: var(--navy); white-space: nowrap; min-width: 70px;}
-table.grid td.cnt.off {color: #854F0B;}
+table.grid td.who small.cnt {font-weight: 700; color: var(--navy);}
+table.grid td.who small.cnt.off {color: #854F0B;}
 .chip {display: inline-block; border-radius: 6px; padding: 2px 7px; margin: 1px; font-weight: 600; white-space: nowrap;}
 .chip.control {background: var(--control-bg); color: var(--control);}
 .chip.patrol {background: var(--patrol-bg); color: var(--patrol);}

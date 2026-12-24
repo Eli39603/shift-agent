@@ -131,13 +131,14 @@ def grid_html(week: dt.date, assign: dict, x_set: set, changed: set | None = Non
                     chips.append(f'<span class="chip x">{core.SHIFT_HE[s]}</span>')
             cells.append(f'<td class="{"wk" if core.is_weekend(d) else ""}">{"<br>".join(chips)}</td>')
         t, got = core.target(e, week), n.get(eid, 0)
-        rows.append(f'<tr><td class="who"><b>{html.escape(e["name"])}</b><small>{group}</small></td>{"".join(cells)}'
-                    f'<td class="cnt{" off" if got != t else ""}">{got}/{t}</td></tr>')
+        rows.append(f'<tr><td class="who"><b>{html.escape(e["name"])}</b><small>{group}</small>'
+                    f'<small class="cnt{" off" if got != t else ""}">משמרות: {got}/{t}</small></td>'
+                    f'{"".join(cells)}</tr>')
     legend = ('<div class="legend"><span class="chip control">חמ"ל</span> <span class="chip patrol">סיור</span> '
               '<span class="chip x">X</span> לא זמין · '
               '<span class="chip patrol chg">שינוי</span> השתנה בבקשה האחרונה · '
               'משמרות: בפועל/יעד</div>')
-    return (f'<div class="grid-wrap"><table class="grid"><tr><th>עובד</th>{head}<th class="cnt">משמרות</th></tr>'
+    return (f'<div class="grid-wrap"><table class="grid"><tr><th>עובד</th>{head}</tr>'
             + "".join(rows) + "</table></div>" + legend)
 
 
