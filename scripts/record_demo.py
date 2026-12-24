@@ -1,15 +1,19 @@
 """Record the demo video: one continuous walk through the app, with a visible cursor that keeps
 moving, so it plays smoothly and the presenter can pause it anywhere.
 
-Runs against a local copy of the app on CSV storage, so the live database is not touched:
+Runs against a local copy of the app on CSV storage, so the live database is not touched. The landing
+page at the end is the local docs/index.html, so it shows the results of this version:
     STORAGE=csv streamlit run app.py --server.port 8612
     python scripts/record_demo.py            -> demo/demo.mp4
 Restore the demo data afterwards with `git checkout data/`.
 """
 import contextlib
+import functools
+import http.server
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -17,8 +21,9 @@ import imageio_ffmpeg
 from playwright.sync_api import sync_playwright
 
 APP = "http://127.0.0.1:8612"
-LANDING = "https://eli39603.github.io/shift-agent/"
-OUT = Path(__file__).resolve().parent.parent / "demo"
+LANDING = "http://127.0.0.1:8613/"
+ROOT = Path(__file__).resolve().parent.parent
+OUT = ROOT / "demo"
 SIZE = {"width": 1280, "height": 760}
 READ = 1.25          # scales every reading moment
 
@@ -89,17 +94,23 @@ def settle(page, seconds: float = 0.8) -> None:
     time.sleep(seconds)
 
 
-def ask(page, text: str, wait_for: str | None = None) -> None:
+def answered(page) -> None:
+    """Wait for the agent: the spinner appears under the question and goes when the answer is there."""
+    spinner = page.get_by_text("עובד על זה...")
+    with contextlib.suppress(Exception):
+        spinner.first.wait_for(state="visible", timeout=5_000)
+    spinner.first.wait_for(state="hidden", timeout=120_000)
+    settle(page, 1)
+
+
+def ask(page, text: str) -> None:
     """Type a request into the chat and wait for the agent's answer."""
     box = page.get_by_placeholder("כתבו בקשה לסוכן", exact=False)
     glide_click(page, box)
     box.type(text, delay=55)
     time.sleep(0.4)
     box.press("Enter")
-    time.sleep(2)
-    if wait_for:
-        page.get_by_text(wait_for).first.wait_for(timeout=120_000)
-    settle(page, 1)
+    answered(page)
     scroll(page, 1200)
 
 
@@ -152,37 +163,42 @@ def manager(page) -> None:
     look(page, 1.2)
 
     click(page, "דנה לא זמינה ביום שלישי. תבנה את השבוע הבא.")
-    page.get_by_role("button", name="אישור השינוי").first.wait_for(timeout=120_000)
-    settle(page)
-    scroll(page, -1400)
-    look(page, 2.4)                            # the proposed schedule, changes highlighted
+    answered(page)
     scroll(page, 1400)
-    look(page, 1.2)
-
+    look(page, 1.6)                            # a proposal: nothing changes before the approval
     glide_click(page, page.get_by_text("כלי: solve_schedule").first)
-    look(page, 2.4)                            # which tool, which arguments, what it returned
-    scroll(page, 500)
-    look(page, 1.2)
+    look(page, 2.2)                            # which tool, which arguments, what it returned
     glide_click(page, page.get_by_text("כלי: solve_schedule").first)
-
     click(page, "אישור השינוי")
     settle(page)
-    look(page, 1.2)
+    scroll(page, -2400)
+    look(page, 2.4)                            # the week the solver built
+    scroll(page, 2400)
+
+    ask(page, "יוסי לא יכול ביום חמישי בבוקר, תסדר מחליף.")
+    look(page, 1.4)                            # both employees named Yossi work then: it asks which one
+    ask(page, "הראשון")
+    look(page, 2.6)                            # who moved, the fewest changes
+    click(page, "אישור השינוי")
+    settle(page)
     click(page, "פרסום הסידור")
     settle(page)
     scroll(page, 1200)
-    look(page, 1.6)                            # publishing asks once more
+    look(page, 1.4)                            # publishing asks once more
     click(page, "✅ אשר")
     settle(page)
-    scroll(page, 1200)
-    look(page, 1.4)
+    scroll(page, -3000)
+    glide_click(page, page.get_by_role("tab", name="מפת גיבויים"))
+    settle(page)
+    look(page, 2.2)                            # published; how many could step in on each shift
+    scroll(page, 3000)
 
     ask(page, "כמה שעות נוספות שילמנו בחודש שעבר?")
-    look(page, 2)                              # a question the data cannot answer: it says so
+    look(page, 1.8)                            # a question the data cannot answer: it says so
+    ask(page, "מי עובד מחר בלילה, ומי יכול להחליף?")
+    look(page, 2.4)                            # "tomorrow" by the app's clock, with a table
     ask(page, "תבנה את השבוע של 27.12.")
     look(page, 3)                              # an infeasible week: which shift, whom to ask
-    ask(page, "מי עובד בלילה ביום חמישי בשבוע הבא?")
-    look(page, 2)                              # a lookup, answered from the data
 
     click(page, "בקשות שינוי")
     settle(page)
@@ -210,8 +226,9 @@ def manager(page) -> None:
 
 
 def employee_after(page) -> None:
-    """After publishing: Dana sees her shifts and asks to be let off one."""
+    """After publishing: Dana gets a notice, sees her shifts and asks to be let off one."""
     employee_login(page)
+    look(page, 1.8)                            # the notice that the schedule is out, with her shifts
     click(page, "לוח משמרות")
     settle(page)
     look(page, 2)                              # her shifts are highlighted
@@ -235,25 +252,40 @@ def employee_after(page) -> None:
     look(page, 1.6)
 
 
-def landing(page, results: bool) -> None:
-    page.goto(LANDING + ("#results" if results else ""))
+@contextlib.contextmanager
+def landing_page():
+    """The local landing page, on LANDING."""
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args) -> None:
+            pass
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 8613), functools.partial(Quiet, directory=ROOT / "docs"))
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield
+    server.shutdown()
+
+
+def center(page, locator) -> None:
+    """Scroll until the element is in the middle of the screen."""
+    box = locator.bounding_box()
+    scroll(page, round(box["y"] + box["height"] / 2 - SIZE["height"] / 2))
+
+
+def landing(page) -> None:
+    page.route("**/eval/wilson.png", lambda route: route.fulfill(path=ROOT / "eval" / "wilson.png"))
+    page.goto(LANDING + "#results")
     page.wait_for_load_state("networkidle")
-    look(page, 1.6)
-    if not results:
-        scroll(page, 700)
-        look(page, 1.2)
-        return
-    scroll(page, 450)
-    look(page, 2)                              # c/R and the Wilson interval
-    scroll(page, 550)
-    look(page, 2)                              # one lesson from working with AI
+    look(page, 4)                              # c/R and the Wilson interval
+    center(page, page.locator("#results figure"))
+    look(page, 3)
+    center(page, page.locator("#lessons"))
+    look(page, 12)                             # what we learned from working with AI: time to read it
 
 
 def main() -> None:
     OUT.mkdir(exist_ok=True)
     raw = OUT / "raw"
     shutil.rmtree(raw, ignore_errors=True)
-    with sync_playwright() as p:
+    with sync_playwright() as p, landing_page():
         browser = p.chromium.launch()
         ctx = browser.new_context(viewport=SIZE, record_video_dir=str(raw), record_video_size=SIZE,
                                   locale="he-IL")
@@ -262,7 +294,7 @@ def main() -> None:
         employee_x(page)
         manager(page)
         employee_after(page)
-        landing(page, results=True)
+        landing(page)
         ctx.close()
         browser.close()
     webm = next(raw.glob("*.webm"))
