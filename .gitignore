@@ -5,5 +5,5 @@ __pycache__/
 .pytest_cache/
 .claude/
 
-# Demo recording output (the published copy is docs/demo.mp4)
+# Demo recording output (the published copies are in docs/)
 demo/

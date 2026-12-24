@@ -1,11 +1,12 @@
-"""Record the demo video: one continuous walk through the app, with a visible cursor that keeps
-moving, so it plays smoothly and the presenter can pause it anywhere.
+"""Record the demo videos: one continuous walk through the app each, with a visible cursor that keeps
+moving, so they play smoothly and the presenter can pause them anywhere.
 
 Runs against a local copy of the app on CSV storage, so the live database is not touched. The landing
 page at the end is the local docs/index.html, so it shows the results of this version:
     STORAGE=csv streamlit run app.py --server.port 8612
-    python scripts/record_demo.py            -> demo/demo.mp4
-Restore the demo data afterwards with `git checkout data/`.
+    python scripts/record_demo.py            -> demo/demo.mp4: the whole app and the results (3-5 minutes)
+    python scripts/record_demo.py short      -> demo/demo-short.mp4: one task, for the presentation (2 minutes)
+Restore the demo data after each one with `git checkout data/`.
 """
 import contextlib
 import functools
@@ -66,7 +67,7 @@ def look(page, seconds: float = 1.6) -> None:
 
 def scroll(page, pixels: int) -> None:
     move(page, SIZE["width"] * 0.62, SIZE["height"] * 0.55, steps=12)
-    steps = max(10, abs(pixels) // 20)
+    steps = min(45, max(10, abs(pixels) // 20))      # a long way takes no longer than a second
     for _ in range(steps):
         page.mouse.wheel(0, pixels / steps)
         time.sleep(0.016)
@@ -151,13 +152,17 @@ def employee_x(page) -> None:
     settle(page)
 
 
-def manager(page) -> None:
+def manager_login(page) -> None:
     glide_click(page, page.get_by_role("tab", name="כניסת מנהל משמרות"))
     pin = page.get_by_label("קוד מנהל")
     glide_click(page, pin)
     pin.type("0000", delay=120)
     click(page, "כניסה")
     settle(page)
+
+
+def build_and_publish(page, sick_call: str) -> None:
+    """One task from start to end: build the week, find a replacement, approve and publish."""
     look(page, 2.4)                            # the week, the tiles, X's submitted
     scroll(page, 420)
     look(page, 1.2)
@@ -175,8 +180,8 @@ def manager(page) -> None:
     look(page, 2.4)                            # the week the solver built
     scroll(page, 2400)
 
-    ask(page, "יוסי לא יכול ביום חמישי בבוקר, תסדר מחליף.")
-    look(page, 1.4)                            # both employees named Yossi work then: it asks which one
+    ask(page, sick_call)
+    look(page, 1.4)                            # two employees are named Yossi: it asks which one
     ask(page, "הראשון")
     look(page, 2.6)                            # who moved, the fewest changes
     click(page, "אישור השינוי")
@@ -188,6 +193,11 @@ def manager(page) -> None:
     click(page, "✅ אשר")
     settle(page)
     scroll(page, -3000)
+
+
+def manager(page) -> None:
+    manager_login(page)
+    build_and_publish(page, "יוסי לא יכול ביום חמישי בבוקר, תסדר מחליף.")
     glide_click(page, page.get_by_role("tab", name="מפת גיבויים"))
     settle(page)
     look(page, 2.2)                            # published; how many could step in on each shift
@@ -272,8 +282,8 @@ def center(page, locator) -> None:
 
 def landing(page) -> None:
     page.route("**/eval/wilson.png", lambda route: route.fulfill(path=ROOT / "eval" / "wilson.png"))
-    page.goto(LANDING + "#results")
-    page.wait_for_load_state("networkidle")
+    page.goto(LANDING + "#results", wait_until="domcontentloaded")     # the videos may load for longer
+    page.wait_for_function("[...document.images].every(i => i.complete)", timeout=60_000)
     look(page, 4)                              # c/R and the Wilson interval
     center(page, page.locator("#results figure"))
     look(page, 3)
@@ -281,7 +291,40 @@ def landing(page) -> None:
     look(page, 12)                             # what we learned from working with AI: time to read it
 
 
+def full(page) -> float:
+    start = time.monotonic()
+    employee_x(page)
+    manager(page)
+    employee_after(page)
+    landing(page)
+    return start
+
+
+def short(page) -> float:
+    """For the presentation: one task, from the request in the chat to the employee's screen. It starts
+    at the manager's screen, after the login."""
+    global READ
+    READ = 2.0                                 # fewer stops, and someone speaks over them
+    page.goto(APP)
+    manager_login(page)
+    start = time.monotonic()
+    build_and_publish(page, "יוסי לא יכול ביום רביעי בבוקר, תסדר מחליף.")
+    look(page, 1.4)                            # published
+    scroll(page, 3000)
+    ask(page, "תבנה את השבוע של 27.12.")
+    look(page, 3)                              # an infeasible week: which shift, whom to ask
+    click(page, "יציאה")
+    settle(page)
+    employee_login(page)
+    look(page, 1.8)                            # the employee's notice that the schedule is out
+    click(page, "לוח משמרות")
+    settle(page)
+    look(page, 2)                              # her shifts are highlighted
+    return start
+
+
 def main() -> None:
+    flow, name = (short, "demo-short.mp4") if "short" in sys.argv[1:] else (full, "demo.mp4")
     OUT.mkdir(exist_ok=True)
     raw = OUT / "raw"
     shutil.rmtree(raw, ignore_errors=True)
@@ -291,15 +334,13 @@ def main() -> None:
                                   locale="he-IL")
         ctx.add_init_script(CURSOR)
         page = ctx.new_page()
-        employee_x(page)
-        manager(page)
-        employee_after(page)
-        landing(page)
+        opened = time.monotonic()
+        skip = flow(page) - opened             # what comes before the start is cut off
         ctx.close()
         browser.close()
     webm = next(raw.glob("*.webm"))
-    mp4 = OUT / "demo.mp4"
-    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(webm),
+    mp4 = OUT / name
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-ss", f"{skip:.2f}", "-i", str(webm),
                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "23", "-movflags", "+faststart",
                     str(mp4)], check=True)
     print(mp4, f"{mp4.stat().st_size / 1e6:.1f} MB")
