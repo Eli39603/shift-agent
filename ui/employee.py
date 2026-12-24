@@ -8,7 +8,7 @@ import datetime as dt
 import streamlit as st
 
 import core
-from ui.style import board_html, page_header, week_label
+from ui.style import board_html, page_header, table, week_label
 
 SHIFT_OPTIONS = list(core.SHIFTS)
 MENU, XS, CHANGE, SCHEDULE, HISTORY = "menu", "xs", "change", "schedule", "history"
@@ -119,8 +119,8 @@ def _change_request(emp: dict, week: dt.date | None) -> None:
                "אחרי זה מתקשרים למנהל.")
     mine_req = core.change_requests(week, eid)
     if mine_req:
-        st.dataframe([{"משמרת": _cell_label(r), "סטטוס": core.STATUS_HE[r["status"]],
-                       "הערת המנהל": r["answer_note"]} for r in mine_req], hide_index=True, use_container_width=True)
+        table([{"משמרת": _cell_label(r), "סטטוס": core.STATUS_HE[r["status"]],
+                "הערת המנהל": r["answer_note"]} for r in mine_req])
 
 
 def _news(eid: int) -> tuple | None:

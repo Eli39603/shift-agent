@@ -14,13 +14,13 @@ import streamlit as st
 import agent
 import core
 import tools
-from ui import share
-from ui.style import board_html, page_header, tiles, week_label
+from ui import answers, share
+from ui.style import board_html, page_header, table, tiles, week_label
 
 EXAMPLES = [
     "דנה לא זמינה ביום שלישי. תבנה את השבוע הבא.",
-    "מי עובד בלילה ביום חמישי בשבוע הבא?",
-    "יוסי לא יכול ביום ראשון בבוקר, תסדר מחליף.",
+    "מי עובד מחר בלילה, ומי יכול להחליף?",
+    "יוסי לא יכול ביום רביעי בבוקר, תסדר מחליף.",
     "תבנה את השבוע של 27.12.",
     "מי עשה הכי הרבה לילות בשלושת החודשים האחרונים?",
 ]
@@ -35,7 +35,7 @@ NAV = [(HOME, "סידור השבוע", ":material/calendar_month:"), (AVAIL, "ז
 def new_conversation() -> None:
     st.session_state.messages = []
     st.session_state.pending = None
-    st.session_state.queued = None
+    st.session_state.asking = False      # a question is on the screen and has no answer yet
     st.session_state.draft_id = None
     st.session_state.changed = set()
     st.session_state.infeasible = None
@@ -47,8 +47,7 @@ def _init_state() -> None:
     if "messages" not in st.session_state:
         new_conversation()
         st.session_state.page = HOME
-        default = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.MODELS else next(iter(agent.MODELS))
-        st.session_state.model = default
+        st.session_state.model = agent.DEFAULT_MODEL if agent.DEFAULT_MODEL in agent.COMPARED else agent.COMPARED[0]
         st.session_state.week = core.parse_week("next")
     if st.session_state.get("goto_week"):
         st.session_state.week = st.session_state.pop("goto_week")
@@ -81,23 +80,39 @@ def _sidebar(logout) -> None:
         st.divider()
         options = week_options()
         st.selectbox("שבוע", options, key="week", format_func=week_label)
-        st.selectbox("מודל", list(agent.MODELS), key="model")
+        st.selectbox("מודל", list(agent.COMPARED), key="model")
         if st.button("שיחה חדשה", icon=":material/refresh:", use_container_width=True):
             new_conversation()
             st.rerun()
-        st.caption("אם המודל שנבחר הגיע למגבלת הבקשות, עונה אוטומטית המודל הבא ברשימה.")
+        st.caption("אם המודל שנבחר לא עונה או הגיע למגבלת הבקשות, עונה מודל אחר, וזה כתוב מתחת לתשובה.")
         st.caption("האפליקציה רצה בשכבה חינמית: אחרי זמן ללא שימוש היא נרדמת, והטעינה הראשונה עשויה לקחת כדקה.")
         logout()
 
 
 # ---------- rendering helpers ----------
 
+def _day_heads(week: dt.date) -> str:
+    return "".join(f'<th class="{"wk" if core.is_weekend(d) else ""}">{core.DAY_HE[d]}'
+                   f'<small>{core.day_date(week, d):%d.%m}</small></th>' for d in core.DAYS)
+
+
+def x_grid_html(week: dt.date, x_set: set) -> str:
+    """Who cannot work when: one row per employee, and in each day the shifts they marked X."""
+    rows = []
+    for e in core.employees():
+        cells = "".join(f'<td class="{"wk" if core.is_weekend(d) else ""}">' + "<br>".join(
+            f'<span class="chip off">{core.SHIFT_HE[s]}</span>' for s in core.SHIFTS
+            if (e["employee_id"], d, s) in x_set) + "</td>" for d in core.DAYS)
+        rows.append(f'<tr><td class="who"><b>{html.escape(e["name"])}</b></td>{cells}</tr>')
+    return (f'<div class="grid-wrap"><table class="grid"><tr><th>עובד</th>{_day_heads(week)}</tr>'
+            + "".join(rows) + "</table></div>")
+
+
 def grid_html(week: dt.date, assign: dict, x_set: set, changed: set | None = None) -> str:
     """Requirement 4 + the project's UI: a weekly table, one row per employee; a chip per shift,
     colored by post; changed cells outlined; X's struck through."""
     changed = changed or set()
-    head = "".join(f'<th class="{"wk" if core.is_weekend(d) else ""}">{core.DAY_HE[d]}'
-                   f'<small>{core.day_date(week, d):%d.%m}</small></th>' for d in core.DAYS)
+    head = _day_heads(week)
     rows = []
     n = core.counts(assign)
     for e in core.employees():
@@ -152,10 +167,8 @@ def show_check(check: dict) -> None:
 
 
 def change_table(changes: list[dict]) -> None:
-    st.dataframe(pd.DataFrame([{"יום": core.DAY_HE[c["day"]], "משמרת": core.SHIFT_HE[c["shift"]],
-                                "עמדה": core.POST_HE[c["post"]], "לפני": c["before"] or "-",
-                                "אחרי": c["after"] or "-"} for c in changes]),
-                 hide_index=True, use_container_width=True)
+    table([{"יום": core.DAY_HE[c["day"]], "משמרת": core.SHIFT_HE[c["shift"]], "עמדה": core.POST_HE[c["post"]],
+            "לפני": c["before"] or "-", "אחרי": c["after"] or "-"} for c in changes])
 
 
 def move_panel(d: dict) -> None:
@@ -193,8 +206,7 @@ def move_panel(d: dict) -> None:
 
 def show_infeasible(r: dict) -> None:
     st.error("אין סידור שעומד בכל הכללים עם ה-X'ים הנוכחיים.")
-    st.dataframe(pd.DataFrame([{"משמרת": b["text"], "פנויים": ", ".join(b["available"]) or "אף אחד"}
-                               for b in r["bottlenecks"]]), hide_index=True, use_container_width=True)
+    table([{"משמרת": b["text"], "פנויים": ", ".join(b["available"]) or "אף אחד"} for b in r["bottlenecks"]])
     for s in r["suggestions"]:
         st.info(s["text"])
 
@@ -207,44 +219,58 @@ def render_steps(steps: list[dict]) -> None:
             st.code(json.dumps(s["args"], ensure_ascii=False, indent=2), language="json")
             st.write("תוצאה:")
             st.code(json.dumps(s["result"], ensure_ascii=False, indent=2)[:6000], language="json")
-        r = s["result"]
-        if r.get("candidates"):
-            st.dataframe(pd.DataFrame(r["candidates"]).rename(columns={"employee_id": "מספר", "name": "שם"}),
-                         hide_index=True)
-        if r.get("status") == "infeasible":
-            show_infeasible(r)
-        changes = r.get("changes_vs_draft") or r.get("changes_vs_published") or r.get("changes")
-        if changes and r.get("draft_id"):
-            st.caption("שינויים בסידור:")
-            change_table(changes)
 
 
-def render_message(m: dict, msg_index: int) -> None:
+def render_results(steps: list[dict], changes: list[dict], question: str) -> None:
+    """Requirement 4: the results behind an answer as tables. A build shows what changed, or that
+    nothing did; a question about the data shows the rows it was answered from."""
+    results = [s["result"] for s in steps]
+    builds = [s["result"] for s in steps if s["tool"] in ("solve_schedule", "validate_schedule")]
+    draft = next((r for r in reversed(builds) if r.get("draft_id")), None)
+    if results and results[-1].get("candidates"):
+        table(pd.DataFrame(results[-1]["candidates"]).rename(columns={"employee_id": "מספר", "name": "שם"}))
+    if builds and builds[-1].get("status") == "infeasible":
+        show_infeasible(builds[-1])
+    if changes:
+        st.caption("שינויים בסידור:")
+        change_table(changes)
+    if builds and (draft or {"same_as_before": True}).get("same_as_before"):
+        st.caption("הסידור לא השתנה.")
+    if not builds:
+        for caption, rows in answers.tables(steps, question):
+            st.caption(caption)
+            if isinstance(rows, str):
+                st.markdown(rows, unsafe_allow_html=True)
+            else:
+                table(rows)
+
+
+def render_message(m: dict, question: str) -> None:
     with st.chat_message(m["role"]):
-        if m.get("steps"):
-            render_steps(m["steps"])
+        render_steps(m.get("steps") or [])
         (st.warning if m.get("error") else st.markdown)(m["content"])
+        render_results(m.get("steps") or [], m.get("changes") or [], question)
         if m.get("fallback_model"):
             st.caption(f'המודל שנבחר לא היה זמין. ענה: {m["fallback_model"]}')
 
 
-def adopt_draft(steps: list[dict]) -> None:
-    """The latest draft from an answer becomes a proposal. The schedule at the top of the page
-    changes only when the manager approves it (approve_proposal)."""
-    for s in reversed(steps):
-        r = s["result"]
-        if r.get("draft_id"):
-            st.session_state.proposal = {"draft_id": r["draft_id"],
-                                         "changes": r.get("changes_vs_draft") or r.get("changes_vs_published")
-                                         or r.get("changes") or [],
-                                         "new": not st.session_state.draft_id and not r.get("changes_vs_published")}
-            st.session_state.infeasible = None
-            st.session_state.goto_week = tools.draft(r["draft_id"])["week"]
-            return
-        if r.get("status") == "infeasible":
-            st.session_state.infeasible = r
-            st.session_state.goto_week = core.parse_week(r["week_start"])
-            return
+def adopt_draft(steps: list[dict], seen: str | None) -> None:
+    """The latest draft from an answer becomes a proposal, unless it is what the manager already sees
+    (`seen`). The schedule at the top of the page changes only when they approve it (proposal_box)."""
+    draft_id = agent.proposal(steps, seen)
+    if draft_id:
+        new = tools.draft(draft_id)
+        top = tools.draft(st.session_state.draft_id) if st.session_state.draft_id else None
+        before = top["assign"] if top and top["week"] == new["week"] else new["published_before"]
+        st.session_state.proposal = {"draft_id": draft_id, "new": not before,
+                                     "changes": tools.changes(before, new["assign"])}
+        st.session_state.infeasible = None
+        st.session_state.goto_week = new["week"]
+        return
+    failed = next((s["result"] for s in reversed(steps) if s["result"].get("status") == "infeasible"), None)
+    if failed:
+        st.session_state.infeasible = failed
+        st.session_state.goto_week = core.parse_week(failed["week_start"])
 
 
 # ---------- pages ----------
@@ -371,16 +397,29 @@ def home_page() -> None:
 
 def chat_section() -> None:
     st.markdown('<div class="section">שיחה עם הסוכן</div>', unsafe_allow_html=True)
-    for n, m in enumerate(st.session_state.messages):
-        render_message(m, n)
+    now = core.current_time()
+    st.caption(f"התאריך במערכת: יום {core.DAY_NAME_HE[now.weekday()]}, {now:%d.%m.%Y}, {now:%H:%M}. "
+               'לפיו הסוכן מבין "מחר", "הלילה" או "יום שלישי הקרוב".')
+    typed = st.chat_input("כתבו בקשה לסוכן, למשל: דנה לא יכולה ביום שלישי...")
+    if typed:                                                            # requirements 1 + 7
+        ask_agent(typed)
+    question = ""
+    for m in st.session_state.messages:
+        render_message(m, question)
+        question = m["content"] if m["role"] == "user" else question
 
-    clicked = None
-    if not st.session_state.messages and not st.session_state.queued:   # requirement 2
+    if st.session_state.asking:      # the question is already on the screen while the agent works
+        with st.spinner("עובד על זה..."):
+            answer_question()
+        st.rerun()
+
+    if not st.session_state.messages:                                    # requirement 2
         st.caption("שאלות לדוגמה:")
         cols = st.columns(2)
         for i, q in enumerate(EXAMPLES):
             if cols[i % 2].button(q, key=f"ex{i}", use_container_width=True):
-                clicked = q
+                ask_agent(q)
+                st.rerun()
 
     proposal_box()
 
@@ -404,33 +443,31 @@ def chat_section() -> None:
             st.session_state.pending = None
             st.rerun()
 
-    question = st.chat_input("כתבו בקשה לסוכן, למשל: דנה לא יכולה ביום שלישי...") or clicked or st.session_state.queued
-    if question:                                                         # requirements 1 + 7
-        st.session_state.queued = None
-        st.session_state.messages.append({"role": "user", "content": question})
-        history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
-        earlier = [s for m in st.session_state.messages for s in m.get("steps", [])]
-        # The agent continues from the proposal still waiting for approval, else from the draft on screen
-        # (also one built with the button or moved by hand); a cancelled proposal is not used.
-        base_id = (st.session_state.proposal or {}).get("draft_id") or st.session_state.draft_id
-        if base_id:
-            base = tools.draft(base_id)
-            if base:
-                earlier.append({"tool": "screen", "result": {"draft_id": base_id,
-                                                             "week_start": base["week"].isoformat()}})
-        with st.spinner("עובד על זה..."):
-            try:
-                r = agent.run_agent(history, model=st.session_state.model, fallback=True, earlier_steps=earlier)
-            except Exception:   # never show a traceback
-                r = {"answer": "משהו השתבש. נסו שוב, או בחרו מודל אחר בסרגל הצד.", "steps": [],
-                     "error": "unexpected", "pending_action": None}
-        used = r.get("model")
-        st.session_state.messages.append({"role": "assistant", "content": r["answer"], "steps": r["steps"],
-                                          "error": r["error"],
-                                          "fallback_model": used if used and used != st.session_state.model else None})
-        st.session_state.pending = r["pending_action"]
-        adopt_draft(r["steps"])
-        st.rerun()
+
+def ask_agent(question: str) -> None:
+    st.session_state.messages.append({"role": "user", "content": question})
+    st.session_state.asking = True
+
+
+def answer_question() -> None:
+    """Run the agent on the conversation so far and add its answer."""
+    history = [{"role": m["role"], "content": m["content"]} for m in st.session_state.messages]
+    # The agent works on what the manager sees: the proposal still waiting for approval, else the
+    # draft on the screen (also one built with the button or moved by hand).
+    draft_id = (st.session_state.proposal or {}).get("draft_id") or st.session_state.draft_id
+    try:
+        r = agent.run_agent(history, model=st.session_state.model, fallback=True,
+                            earlier_steps=agent.on_screen(draft_id))
+    except Exception:   # never show a traceback
+        r = {"answer": "משהו השתבש. נסו שוב, או בחרו מודל אחר בסרגל הצד.", "steps": [],
+             "error": "unexpected", "pending_action": None}
+    used = r.get("model")
+    st.session_state.messages.append({"role": "assistant", "content": r["answer"], "steps": r["steps"],
+                                      "error": r["error"], "changes": r.get("changes"),
+                                      "fallback_model": used if used and used != st.session_state.model else None})
+    st.session_state.asking = False
+    st.session_state.pending = r["pending_action"]
+    adopt_draft(r["steps"], draft_id)
 
 
 def proposal_box() -> None:
@@ -454,8 +491,10 @@ def proposal_box() -> None:
                                           "אושר. השינוי נכנס לסידור כטיוטה. העובדים יראו אותו רק אחרי פרסום."})
         st.rerun()
     if c2.button("❌ ביטול", key="cancel_proposal", use_container_width=True):
-        st.session_state.proposal = None
-        st.session_state.messages.append({"role": "assistant", "content": "ההצעה בוטלה. הסידור נשאר כמו שהיה."})
+        tools.cancel_draft(p["draft_id"])        # the agent can no longer continue from it or offer to publish it
+        st.session_state.proposal, st.session_state.pending = None, None
+        st.session_state.messages.append({"role": "assistant",
+                                          "content": agent.cancelled_text(st.session_state.draft_id)})
         st.rerun()
 
 
@@ -464,23 +503,25 @@ def availability_page() -> None:
     x_set = core.unavailable(week)
     page_header(f"זמינות · {week_label(week)}",
                 f"כל עובד מגיש עד {core.MAX_X_PER_WEEK} X'ים מהנייד, עד {core.deadline_text(week)}")
-    sent = core.submissions(week)
-    staff = core.employees()
-    missing = [e["name"] for e in staff if e["employee_id"] not in sent]
-    tiles([("הגישו X'ים", f"{len(sent)}/{len(staff)}", "good" if not missing else "warn"), ("סימוני X", len(x_set))])
-    if missing and not core.published(week):
-        st.warning("עוד לא הגישו: " + ", ".join(missing) + ". אם בונים סידור עכשיו, הם ייחשבו פנויים בכל המשמרות.")
-    st.dataframe(pd.DataFrame([{
-        "עובד": e["name"],
-        "סטטוס": "הוגש" if e["employee_id"] in sent else "לא הוגש",
-        "מועד הגשה": core.time_text(sent[e["employee_id"]]) if e["employee_id"] in sent else "",
-        "X'ים": sum(1 for (i, _d, _s) in x_set if i == e["employee_id"]),
-    } for e in staff]), hide_index=True, use_container_width=True)
+    if core.published(week):        # who sent and when matters only until the schedule is out
+        tiles([("סימוני X", len(x_set))])
+    else:
+        sent = core.submissions(week)
+        staff = core.employees()
+        missing = [e["name"] for e in staff if e["employee_id"] not in sent]
+        tiles([("הגישו X'ים", f"{len(sent)}/{len(staff)}", "good" if not missing else "warn"),
+               ("סימוני X", len(x_set))])
+        if missing:
+            st.warning("עוד לא הגישו: " + ", ".join(missing)
+                       + ". אם בונים סידור עכשיו, הם ייחשבו פנויים בכל המשמרות.")
+        table([{
+            "עובד": e["name"],
+            "סטטוס": "הוגש" if e["employee_id"] in sent else "לא הוגש",
+            "מועד הגשה": core.time_text(sent[e["employee_id"]]) if e["employee_id"] in sent else "",
+            "X'ים": sum(1 for (i, _d, _s) in x_set if i == e["employee_id"]),
+        } for e in staff])
     st.markdown("<div class=\"section\">ה-X'ים של כל העובדים</div>", unsafe_allow_html=True)
-    cols = [f"{core.DAY_HE[d]} {core.SHIFT_HE[s]}" for d, s in core.SLOTS]
-    df = pd.DataFrame([[("X" if (e["employee_id"], d, s) in x_set else "") for d, s in core.SLOTS]
-                       for e in core.employees()], columns=cols, index=[e["name"] for e in core.employees()])
-    st.dataframe(df, use_container_width=True)
+    st.markdown(x_grid_html(week, x_set), unsafe_allow_html=True)
     st.caption("עובד שלא יכול ברגע האחרון? כותבים את זה בצ'אט בדף הסידור.")
 
 
@@ -492,11 +533,11 @@ def fairness_page() -> None:
                         "לילות": hist[e["employee_id"]]["nights"],
                         "סופי שבוע": hist[e["employee_id"]]["weekend_shifts"]} for e in core.employees()])
     df["אחוז לילות"] = (df["לילות"] / df["משמרות"].where(df["משמרות"] > 0)).fillna(0).map("{:.0%}".format)
-    st.dataframe(df, hide_index=True, use_container_width=True)
+    table(df)
     st.altair_chart(alt.Chart(df).mark_bar(color="#1F4E79").encode(
         y=alt.Y("עובד:N", sort="-x", title=None), x=alt.X("לילות:Q", title="משמרות לילה"),
         tooltip=["עובד", "לילות", "משמרות"]).properties(height=280), use_container_width=True)
-    st.caption("כרגע זה רק מוצג. בשלב הבא הפותר יאזן לילות וסופי שבוע לאורך זמן.")
+    st.caption("הפותר מאזן משמרות ולילות בתוך כל שבוע. את האיזון בין השבועות המנהל רואה כאן, ויכול לבקש בצ'אט.")
 
 
 def requests_page() -> None:
@@ -556,13 +597,12 @@ def requests_page() -> None:
     done = [r for r in reqs if r["status"] != core.PENDING]
     if done:
         st.markdown('<div class="section">בקשות שנענו</div>', unsafe_allow_html=True)
-        st.dataframe(pd.DataFrame([{
+        table([{
             "עובד": staff[int(r["employee_id"])]["name"],
             "משמרת": f"{core.DAY_HE[r['day']]} {core.day_date(core.parse_week(r['week']), r['day']):%d.%m} "
                      f"{core.SHIFT_HE[r['shift']]}",
             "תשובה": core.STATUS_HE[r["status"]], "הערה": r["answer_note"],
-            "העובד ראה": "כן" if r["seen"] == "1" else "עוד לא"} for r in done]),
-            hide_index=True, use_container_width=True)
+            "העובד ראה": "כן" if r["seen"] == "1" else "עוד לא"} for r in done])
 
 
 def week_stats(week: dt.date, assign: dict) -> pd.DataFrame:
@@ -590,11 +630,11 @@ def history_page() -> None:
            ("סימוני X", len(x_set))])
     by_post, by_employee = st.tabs(["לפי עמדה", "לפי עובד"])
     with by_post:
-        st.markdown(board_html(week, assign), unsafe_allow_html=True)
+        st.markdown(board_html(week, assign, notes={}), unsafe_allow_html=True)
     with by_employee:
         st.markdown(grid_html(week, assign, x_set), unsafe_allow_html=True)
     st.markdown('<div class="section">סיכום השבוע</div>', unsafe_allow_html=True)
-    st.dataframe(week_stats(week, assign), hide_index=True, use_container_width=True)
+    table(week_stats(week, assign))
     st.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
                        icon=":material/download:")
 

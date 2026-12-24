@@ -6,6 +6,7 @@ from __future__ import annotations
 import datetime as dt
 import html
 
+import pandas as pd
 import streamlit as st
 
 import core
@@ -26,7 +27,12 @@ html, body, .stApp, .stApp p, .stApp div, .stApp li, .stApp label, .stApp button
 header[data-testid="stHeader"] {background: transparent;}
 .block-container {padding-top: 1.6rem; max-width: 1250px;}
 [data-testid="stBottomBlockContainer"] {max-width: 1250px; margin: 0 auto;}
+.stMarkdown ul, .stMarkdown ol, .stMarkdown li {text-align: right;}
+.stMarkdown li {margin: .2em 1.2em .2em 0; padding: 0;}
 .stButton button, .stDownloadButton button {border-radius: 8px; font-weight: 600;}
+/* Streamlit cuts a long button text with "..."; the example questions must be readable in full. */
+.stButton button [data-testid="stMarkdownContainer"], .stButton button [data-testid="stMarkdownContainer"] p {
+    white-space: normal; overflow: visible; text-overflow: clip;}
 [data-testid="stAppViewContainer"] {flex-direction: row-reverse;}
 section[data-testid="stSidebar"] {background: #FFFFFF; border-left: 1px solid var(--line); border-right: none;}
 [data-testid="stSidebarContent"], [data-testid="stSidebarUserContent"] {padding-top: 0;}
@@ -84,6 +90,7 @@ table.grid td.cnt.off {color: #854F0B;}
 .chip.control {background: var(--control-bg); color: var(--control);}
 .chip.patrol {background: var(--patrol-bg); color: var(--patrol);}
 .chip.chg {outline: 2px solid #EF9F27; outline-offset: -1px;}
+.chip.off {background: #FCEBEB; color: #A32D2D;}
 .chip.x {background: transparent; color: #A9B4BE; font-weight: 500; text-decoration: line-through;}
 .legend {color: var(--muted); font-size: .8rem; margin: 6px 2px 0 0;}
 
@@ -102,6 +109,10 @@ table.board td.name.empty {color: #A9B4BE; font-weight: 400;}
 table.board td.shift {text-align: right; padding-right: 12px; white-space: nowrap; min-width: 110px;}
 table.board td.shift small {display: block; color: var(--muted);}
 .legend .chip {font-size: .75rem;}
+[data-testid="stTable"] table {direction: rtl; font-size: .9rem; background: #fff;}
+[data-testid="stTable"] th, [data-testid="stTable"] td {text-align: right !important; vertical-align: top;}
+[data-testid="stTable"] th {color: var(--navy); font-weight: 700;}
+[data-testid="stTable"] td:first-child {white-space: nowrap;}
 .okbox {background: var(--teal-light); border: 1px solid #9FE1CB; color: var(--teal-dark); border-radius: 10px;
         padding: 8px 14px; font-weight: 600;}
 .app-footer {margin-top: 40px; padding: 14px 0 6px 0; border-top: 1px solid var(--line); color: var(--muted);
@@ -166,6 +177,11 @@ def board_html(week: dt.date, assign: dict, changed: set | None = None, me: int 
     if locked and me is None:
         note += " · משבצת אפורה: פחות מיומיים עד המשמרת, נעולה לשינויים"
     return "".join(out) + f'<div class="legend">{note}</div>'
+
+
+def table(rows: pd.DataFrame | list[dict]) -> None:
+    """A small table, right to left, long text wrapped (st.dataframe draws it left to right and cuts it)."""
+    st.table(pd.DataFrame(rows), hide_index=True, border="horizontal")
 
 
 def footer() -> None:
