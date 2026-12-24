@@ -17,4 +17,3 @@
 - Review employee requests for shift changes.
 - Check that changes comply with scheduling rules.
 - Review the updated schedule before approving it.
-ה
