@@ -368,7 +368,7 @@ def _checked(text: str, steps: list[dict]) -> str:
     if _quotes_prompt(text):
         return NOT_SHARED
     text = text.split(CHANGED)[0]               # written below, in code
-    text = STRAY.sub("", text).strip()
+    text = ISO_DATE.sub(r"\3.\2.\1", STRAY.sub("", text)).strip()
     question = _open_question(steps)
     if question:
         named = sum(c["name"] in text for c in question["candidates"])
@@ -392,6 +392,7 @@ CHANGED = "מה השתנה:"
 # A word with a letter that is neither Hebrew nor Latin: flash-lite models drop one in now and then
 # (seen: "שη השבוע הבא נבנה בהצלחה").
 STRAY = re.compile(r"\S*(?![A-Za-zא-ת])[^\W\d_]\S*\s?")
+ISO_DATE = re.compile(r"\b(20\d\d)-(\d\d)-(\d\d)\b")      # copied from a tool result; shown as 27.12.2026
 
 
 def _seen(d: dict, screen: str | None) -> tuple[dict, set]:

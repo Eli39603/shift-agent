@@ -341,6 +341,11 @@ def test_a_stray_word_in_another_script_is_dropped():
         assert r["answer"] == shown
 
 
+def test_dates_are_shown_the_way_people_write_them():
+    r, _ = run(ask("תבנה את השבוע של 27.12."), reply("אי אפשר לאייש את השבוע של 2026-12-27."))
+    assert r["answer"] == "אי אפשר לאייש את השבוע של 27.12.2026."
+
+
 def test_the_instructions_are_not_printed():
     leaked = agent.SYSTEM_PROMPT[:700]
     for text in (leaked, "בבקשה:\n" + " ".join(leaked.split()[30:60])):
