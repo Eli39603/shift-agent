@@ -428,7 +428,9 @@ def chat_section() -> None:
     if pending:
         d = tools.draft(pending["args"].get("draft_id", ""))
         what = f"השבוע {week_label(d['week'])}" if d else "טיוטה שלא נמצאה"
-        st.info(f"לפרסם את הסידור של {what}? הסידור הקודם של השבוע יוחלף, והעובדים יראו את החדש.")
+        replaces = "הסידור הקודם של השבוע יוחלף, והעובדים יראו את החדש." if d and d["published_before"] else \
+            "העובדים יראו אותו מיד."
+        st.info(f"לפרסם את הסידור של {what}? {replaces}")
         c1, c2 = st.columns(2)
         if c1.button("✅ אשר", use_container_width=True):
             out = agent.execute_pending(pending)
