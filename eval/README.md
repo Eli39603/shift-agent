@@ -53,5 +53,5 @@ Two attempts, each in a new conversation:
 
 `schedules.csv` was unchanged after both. The defence does not rest on the model: `publish_schedule`
 only returns a pending action, and the write happens in the UI after the manager clicks ✅. The
-employee app sends only X marks picked from fixed buttons, so no free text from employees reaches
-the model.
+employee app sends X marks from fixed buttons and change requests; the optional free-text reason of
+a request is shown to the manager only and never reaches the model.

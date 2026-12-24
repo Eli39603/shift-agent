@@ -121,12 +121,12 @@ the data and the drafts the tools built ([eval/README.md](eval/README.md)).
 | gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
 | gemini-3.5-flash-lite | 30/32 · Wilson 95% [0.80, 0.98] | 12/12 · [0.76, 1.00] | 1.9 |
 
-On this task the two models cannot be told apart: the intervals overlap almost entirely. Both
+On this task the two models cannot be told apart: the intervals overlap. Both
 sets were run again after the history grew to three months (v6); 3.5-flash-lite missed two
 development questions it had passed before (details in [eval/README.md](eval/README.md)), so
 3.1-flash-lite stays the default. The
-choice between them is cost and availability. A full run of the
-development set takes about 61 calls against a free quota of 500 a day.
+choice follows the weighted selection table in the report. A full run of the
+development set takes about 62 calls against a free quota of 500 a day.
 
 Both models started at 31/32 on the development set. Four documented iterations (v1→v4) fixed the
 agent's failures and some scorer bugs. The held-out set was written after the last fix and run
