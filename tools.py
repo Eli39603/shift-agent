@@ -167,8 +167,9 @@ def _marks(items, x_set: set, add: bool, week: dt.date) -> tuple[list[str], dict
                                    f"{core.day_date(week, day):%d.%m} כבר התחיל או עבר, ולכן אין מה לשנות בו."}
         for s in ahead:
             key = (emp["employee_id"], day, s)
+            what = ("כבר היה X" if key in x_set else "נוסף X") if add else "הוסר X" if key in x_set else "לא היה X"
             (x_set.add if add else x_set.discard)(key)
-            done.append(f"{emp['name']}: {'נוסף X' if add else 'הוסר X'} ב{_label(day, s)}")
+            done.append(f"{emp['name']}: {what} ב{_label(day, s)}")
     return done, None
 
 
@@ -413,7 +414,9 @@ def solve_schedule(week: str = "next", unavailable: list | None = None, availabl
            "schedule": _rows(result["assign"], w), "summary": _summary(result["assign"], w),
            "changes_vs_published": changes(pub, result["assign"]), "changes_vs_draft": vs_draft,
            "validation": check}
-    asked = {k[1:] for k in x_set ^ x_before} | {(p["day"], p["shift"]) for p in placed if p["shift"]}
+    asked = {(i["day"], s) for i in [*(unavailable or []), *(available or [])]
+             for s in ([i["shift"]] if i.get("shift") else core.SHIFTS)}
+    asked |= {(p["day"], p["shift"]) for p in placed if p["shift"]}
     if asked and moved is None:       # a new schedule: who works on the shifts the manager spoke about
         names = {e["employee_id"]: e["name"] for e in core.employees()}
         out["now_on_these_shifts"] = [{"day": d, "shift": s, "text": f"{_label(d, s)}: " + ", ".join(

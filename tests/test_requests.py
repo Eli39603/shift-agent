@@ -227,6 +227,15 @@ def test_the_answer_says_who_works_on_the_shifts_asked_about():
     assert all(names[assign[("tue", "morning", p)]] in line["text"] for p in core.POSTS)
 
 
+def test_also_when_the_person_already_had_an_x_there():
+    """"Replace Yossi on Sunday morning": Yossi Levi had marked that shift, and the answer did not say who works."""
+    r = tools.solve_schedule(unavailable=[put("יוסי לוי", "sun", "morning")])
+    assert (YOSSI_LEVI, "sun", "morning") in core.unavailable(core.parse_week("next"))
+    assert r["changes_applied"] == ["יוסי לוי: כבר היה X בראשון בוקר"]
+    line, = r["now_on_these_shifts"]
+    assert line["day"] == "sun" and line["shift"] == "morning" and "יוסי לוי" not in line["text"]
+
+
 # ---------- a last-minute absence, and what is refused ----------
 
 def test_absence_on_a_locked_shift_names_who_could_step_in():
