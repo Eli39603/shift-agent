@@ -14,7 +14,7 @@ import streamlit as st
 import agent
 import core
 import tools
-from ui import answers, share
+from ui import answers, schedule_pdf, share
 from ui.style import board_html, page_header, table, tiles, week_label
 
 EXAMPLES = [
@@ -153,6 +153,20 @@ def schedule_csv(week: dt.date, assign: dict) -> bytes:
                         "שעות": core.SHIFT_HOURS[s], "עמדה": core.POST_HE[p], "עובד": staff[e]["name"]}
                        for (d, s, p), e in cells])
     return df.to_csv(index=False).encode("utf-8-sig")
+
+
+@st.cache_data(max_entries=20, show_spinner=False)
+def _pdf(week: dt.date, cells: tuple, draft: bool) -> bytes:
+    return schedule_pdf.build_pdf(week, dict(cells), draft)
+
+
+def download_buttons(box, week: dt.date, assign: dict, draft: bool = False) -> None:
+    """The schedule as a designed PDF, and the same rows as a CSV for Excel."""
+    box.download_button("הורדת הסידור (PDF)", _pdf(week, tuple(sorted(assign.items())), draft),
+                        f"schedule_{week}.pdf", "application/pdf", icon=":material/picture_as_pdf:",
+                        use_container_width=True)
+    box.download_button("הנתונים לאקסל (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
+                        type="tertiary", use_container_width=True)
 
 
 def show_check(check: dict) -> None:
@@ -389,8 +403,7 @@ def home_page() -> None:
         c2.link_button("שיתוף בוואטסאפ", share.whatsapp_url(share.schedule_text(week, pub)), icon=":material/share:",
                        use_container_width=True)
     if assign:
-        c3.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
-                           icon=":material/download:", use_container_width=True)
+        download_buttons(c3, week, assign, draft=bool(d))
     if st.session_state.get("build_error"):
         st.error(st.session_state.pop("build_error"))
     chat_section()
@@ -638,8 +651,7 @@ def history_page() -> None:
         st.markdown(grid_html(week, assign, x_set), unsafe_allow_html=True)
     st.markdown('<div class="section">סיכום השבוע</div>', unsafe_allow_html=True)
     table(week_stats(week, assign))
-    st.download_button("הורדה (CSV)", schedule_csv(week, assign), f"schedule_{week}.csv", "text/csv",
-                       icon=":material/download:")
+    download_buttons(st.columns(3)[0], week, assign)
 
 
 def run(logout) -> None:
