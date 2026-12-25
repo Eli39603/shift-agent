@@ -26,7 +26,7 @@ LANDING = "http://127.0.0.1:8613/"
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "demo"
 SIZE = {"width": 1280, "height": 760}
-READ = 1.25          # scales every reading moment
+READ = 1.1           # scales every reading moment
 
 # Headless Chromium draws no mouse pointer; this one follows the real mouse events.
 CURSOR = """
@@ -305,7 +305,7 @@ def short(page) -> float:
     """For the presentation: one task, from the request in the chat to the employee's screen. It starts
     at the manager's screen, after the login."""
     global READ
-    READ = 2.0                                 # fewer stops, and someone speaks over them
+    READ = 1.6                                 # fewer stops, and someone speaks over them
     page.goto(APP)
     manager_login(page)
     start = time.monotonic()

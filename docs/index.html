@@ -25,9 +25,11 @@
     .section { padding: 2.5rem 1.5rem; }
     .section h2.title { border-bottom: 3px solid var(--teal); display: inline-block; padding-bottom: .2rem; margin-bottom: 1.2rem; }
     .content p, .content li { line-height: 1.75; font-size: 1.05rem; }
+    .content ul { margin-left: 0; margin-right: 1.4em; }
     .video-placeholder { background: #F2F4F3; border: 2px dashed #B8C2BE; border-radius: 12px; aspect-ratio: 16 / 9;
                          display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.1rem; }
     .demo-video { width: 100%; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); background: #000; }
+    .demo-video.second { display: block; max-width: 760px; margin: 0 auto; }
     .video-wrap { position: relative; aspect-ratio: 16 / 9; }
     .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 12px; }
     figure.shot img { border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
@@ -67,7 +69,8 @@
         <a class="button is-white is-rounded" href="https://shiftplanner-agent.streamlit.app" target="_blank" rel="noopener">▶&nbsp; האפליקציה החיה</a>
         <a class="button is-dark is-rounded" href="https://github.com/Eli39603/shift-agent" target="_blank" rel="noopener">הקוד ב-GitHub</a>
         <a class="button is-light-outline is-rounded" href="report.pdf" target="_blank" rel="noopener">הדוח (PDF)</a>
-        <a class="button is-light-outline is-rounded" href="#video">הסרטון</a>
+        <a class="button is-light-outline is-rounded" href="#video">סרטון (2 דקות)</a>
+        <a class="button is-light-outline is-rounded" href="#full-video">הסרטון המלא (4:24)</a>
       </div>
       <p class="wake-note">בגרסה החינמית האפליקציה "נרדמת" אחרי זמן בלי שימוש. הטעינה הראשונה יכולה לקחת דקה, וזו לא תקלה.</p>
     </div>
@@ -77,15 +80,26 @@
 <!-- Video -->
 <section class="section" id="video">
   <div class="container is-max-desktop">
-    <div class="has-text-centered"><h2 class="title is-3">סרטון דמו</h2></div>
+    <div class="has-text-centered"><h2 class="title is-3">סרטון דמו: משימה אחת, מההתחלה ועד הסוף</h2></div>
     <video class="demo-video" controls preload="metadata" poster="screenshot.jpg">
-      <source src="demo.mp4" type="video/mp4">
-      הדפדפן לא מציג וידאו. <a href="demo.mp4">להורדת הסרטון</a>
+      <source src="demo-short.mp4" type="video/mp4">
+      הדפדפן לא מציג וידאו. <a href="demo-short.mp4">להורדת הסרטון</a>
     </video>
     <p class="has-text-centered has-text-grey" style="margin-top:.6rem;">
-      3:17 דקות: עובדת מגישה X'ים, המנהל מבקש מהסוכן לבנות את השבוע, בודק את צעדי הסוכן, מאשר ומפרסם,
-      שואל שאלה שאין עליה מידע, מבקש שבוע שאי אפשר לאייש ושואל מי עובד בלילה. אחר כך הוא מאשר בקשת שינוי,
-      רואה הוגנות והיסטוריה, ועובדת מבקשת להשתחרר ממשמרת. בסוף: תוצאות ההערכה.
+      2:00 דקות: המנהל בונה את השבוע בלי דנה ביום שלישי, מבקש מחליף ליוסי, מאשר ומפרסם.
+      על שבוע שאי אפשר לאייש הסוכן אומר למה וממי לבקש. בסוף דנה נכנסת, רואה שהסידור יצא ופותחת את המשמרות שלה.
+    </p>
+
+    <h3 class="title is-4 has-text-centered" id="full-video" style="margin: 2.4rem 0 .9rem; scroll-margin-top: 1rem;">הסרטון המלא: כל האפליקציה, התוצאות והעבודה עם AI</h3>
+    <video class="demo-video second" controls preload="metadata" poster="screenshot.jpg">
+      <source src="demo.mp4" type="video/mp4">
+      הדפדפן לא מציג וידאו. <a href="demo.mp4">להורדת הסרטון המלא</a>
+    </video>
+    <p class="has-text-centered has-text-grey" style="margin-top:.6rem;">
+      4:24 דקות: עובדת מגישה X'ים. המנהל מבקש מהסוכן לבנות את השבוע, בודק את צעדי הסוכן, מבקש מחליף ליוסי
+      (יש שניים כאלה, והסוכן שואל לאיזה), מאשר, מפרסם ורואה את מפת הגיבויים. אחר כך הוא שואל שאלה שאין עליה מידע,
+      מי עובד מחר בלילה ומי יכול להחליף, ומבקש שבוע שאי אפשר לאייש. הוא מאשר בקשת שינוי ורואה הוגנות והיסטוריה,
+      ועובדת רואה שהסידור יצא ומבקשת להשתחרר ממשמרת. בסוף: תוצאות ההערכה ומה למדנו מהעבודה עם AI.
     </p>
   </div>
 </section>
@@ -115,9 +129,9 @@
     <h2 class="title is-3">הפתרון</h2>
     <div class="content">
       <p>
-        המנהל כותב בעברית רגילה, למשל "דנה לא יכולה ביום שלישי" או "עומר חולה מחר, תסדר מחדש עם כמה שפחות שינויים".
+        המנהל כותב בעברית רגילה, למשל "דנה לא יכולה ביום שלישי" או "עומר חולה ביום שלישי הקרוב, תמצא מחליף".
         הסוכן מתרגם את הבקשה לקריאות לכלים. <strong>המודל אף פעם לא בונה סידור בעצמו:</strong> פותר אופטימיזציה
-        (CP-SAT של OR-Tools) בונה אותו, כל כלל נבדק בקוד, והמנהל רואה בדיוק מה השתנה.
+        (CP-SAT של OR-Tools) בונה אותו עם כמה שפחות שינויים, כל כלל נבדק בקוד, והמנהל רואה בדיוק מה השתנה.
         שום דבר לא משתנה ולא מתפרסם בלי אישור של המנהל.
       </p>
     </div>
@@ -149,7 +163,7 @@
     <h2 class="title is-3">איך זה עובד</h2>
     <div class="content">
       <ol class="flow">
-        <li>המנהל כותב בקשה בעברית בצ'אט.</li>
+        <li>המנהל כותב בקשה בעברית בצ'אט. "מחר" או "יום שלישי הקרוב" הופכים בקוד לתאריך מדויק.</li>
         <li>לולאת הסוכן שולחת למודל השפה את הבקשה, את ההיסטוריה ואת הגדרות הכלים. המודל מחליט איזה כלי להפעיל ועם אילו ארגומנטים.</li>
         <li>הכלי רץ בקוד: קורא נתונים, מריץ את הפותר או בודק כללים, ומחזיר JSON. בשגיאה הוא מחזיר הסבר, ולא נופל.</li>
         <li>המודל קורא את התוצאה וממשיך עד שיש תשובה. כל הצעדים גלויים למנהל באזור נפתח.</li>
@@ -157,18 +171,18 @@
       </ol>
     </div>
 
-    <table class="table is-fullwidth is-striped">
+    <div class="table-container"><table class="table is-fullwidth is-striped">
       <thead><tr><th>כלי</th><th>מה הוא עושה</th><th>כותב לנתונים?</th></tr></thead>
       <tbody>
-        <tr><td><code>get_week</code></td><td>מחזיר את מצב השבוע: הסידור, ה-X'ים, היעדים וקבוצת סוף השבוע. עונה על שאלות כמו "מי עובד בלילה ביום חמישי?"</td><td>לא</td></tr>
-        <tr><td><code>solve_schedule</code></td><td>מריץ את הפותר: בונה שבוע, או מסדר מחדש עם כמה שפחות שינויים. כשאין פתרון, מסביר איזו משמרת לא מתכסה וממי לבקש לוותר על X.</td><td>לא (טיוטה)</td></tr>
+        <tr><td><code>get_week</code></td><td>מחזיר את הסידור שהמנהל רואה (הטיוטה שעל המסך, או השבוע שפורסם), את ה-X'ים והיעדים, ומי יכול להחליף. עונה על שאלות כמו "מי עובד בלילה ביום חמישי?"</td><td>לא</td></tr>
+        <tr><td><code>solve_schedule</code></td><td>מריץ את הפותר: בונה שבוע, מסדר מחדש כשמישהו לא יכול, או משבץ את מי שהמנהל ביקש, עם כמה שפחות שינויים. כשאין פתרון, מסביר איזו משמרת לא מתכסה וממי לבקש לוותר על X.</td><td>לא (טיוטה)</td></tr>
         <tr><td><code>validate_schedule</code></td><td>בודק החלפה ידנית מול כל הכללים, למשל "תשים את דנה במקום יוסי ביום ראשון בבוקר".</td><td>לא</td></tr>
         <tr><td><code>publish_schedule</code></td><td>מפרסם את הסידור לעובדים. הסוכן לא מריץ אותו לבד: הוא חוזר כפעולה שממתינה לאישור המנהל.</td><td><strong>כן</strong>, אחרי ✅</td></tr>
       </tbody>
-    </table>
+    </table></div>
     <p class="has-text-grey">
       הנתונים נשמרים ב-Supabase באתר החי (קובצי CSV כשמריצים מקומית). המודל מוגדר בהגדרות, ואפשר להחליף אותו מסרגל הצד:
-      Gemini דרך Google AI Studio, ו-OpenRouter כגיבוי כשמגיעים למגבלת הקצב.
+      Gemini דרך Google AI Studio, ו-OpenRouter כגיבוי כשמגיעים למגבלת הקצב או כשהמודל שנבחר לא עונה תוך 8 שניות.
     </p>
   </div>
 </section>
@@ -179,24 +193,25 @@
     <h2 class="title is-3">תוצאות: השוואה בין מודלים</h2>
     <div class="content">
       <p>
-        סט פיתוח של 32 שאלות (14 רגילות, 10 מקרי קצה, 8 שבהן צריך לשאול או לסרב), וסט מבחן של 12 שאלות שנכתב אחרי התיקון
-        האחרון והורץ פעם אחת. כל שאלה רצה בשיחה חדשה, ומה נכון נקבע בקוד, מול הנתונים והטיוטות שהכלים בנו.
+        סט פיתוח של 44 שאלות (19 רגילות, 15 מקרי קצה, 10 שבהן צריך לשאול או לסרב), וסט מבחן של 18 שאלות שאף פעם לא שימש
+        לבחירת תיקון. 9 מתוך כל 62 השאלות הן ההודעה האחרונה בשיחה ארוכה יותר. כל שאלה רצה בשיחה חדשה, ומה נכון נקבע בקוד,
+        מול הנתונים והטיוטות שהכלים בנו.
       </p>
     </div>
 
     <div class="columns">
-      <div class="column"><div class="stat"><div class="num">32/32</div><div class="lbl">סט פיתוח, המודל שנבחר</div></div></div>
-      <div class="column"><div class="stat"><div class="num">[0.89, 1.00]</div><div class="lbl">רווח וילסון 95%</div></div></div>
-      <div class="column"><div class="stat"><div class="num">12/12</div><div class="lbl">סט מבחן · <span class="ltr">[0.76, 1.00]</span></div></div></div>
+      <div class="column"><div class="stat"><div class="num">44/44</div><div class="lbl">סט פיתוח, המודל שנבחר</div></div></div>
+      <div class="column"><div class="stat"><div class="num">[0.92, 1.00]</div><div class="lbl">רווח וילסון 95%</div></div></div>
+      <div class="column"><div class="stat"><div class="num">18/18</div><div class="lbl">סט מבחן · <span class="ltr">[0.82, 1.00]</span></div></div></div>
     </div>
 
-    <table class="table is-fullwidth">
+    <div class="table-container"><table class="table is-fullwidth">
       <thead><tr><th>מודל</th><th>c/R</th><th>רווח וילסון 95%</th><th>רגילות</th><th>מקרי קצה</th><th>לשאול / לסרב</th></tr></thead>
       <tbody>
-        <tr class="chosen"><td><span class="ltr">gemini-3.1-flash-lite</span> (נבחר)</td><td><span class="ltr">32/32</span></td><td><span class="ltr">[0.89, 1.00]</span></td><td><span class="ltr">14/14</span></td><td><span class="ltr">10/10</span></td><td><span class="ltr">8/8</span></td></tr>
-        <tr><td><span class="ltr">gemini-3.5-flash-lite</span></td><td><span class="ltr">30/32</span></td><td><span class="ltr">[0.80, 0.98]</span></td><td><span class="ltr">14/14</span></td><td><span class="ltr">9/10</span></td><td><span class="ltr">7/8</span></td></tr>
+        <tr class="chosen"><td><span class="ltr">gemini-3.1-flash-lite</span> (נבחר)</td><td><span class="ltr">44/44</span></td><td><span class="ltr">[0.92, 1.00]</span></td><td><span class="ltr">19/19</span></td><td><span class="ltr">15/15</span></td><td><span class="ltr">10/10</span></td></tr>
+        <tr><td><span class="ltr">gemini-3.5-flash-lite</span></td><td><span class="ltr">43/44</span></td><td><span class="ltr">[0.88, 1.00]</span></td><td><span class="ltr">19/19</span></td><td><span class="ltr">15/15</span></td><td><span class="ltr">9/10</span></td></tr>
       </tbody>
-    </table>
+    </table></div>
 
     <figure>
       <img src="https://raw.githubusercontent.com/Eli39603/shift-agent/main/eval/wilson.png" alt="אחוז ההצלחה של כל מודל עם רווח וילסון 95%">
@@ -206,15 +221,22 @@
     <div class="content">
       <p>
         <strong>איזה מודל נבחר:</strong> הרווחים של שני המודלים חופפים, ולכן בסט בגודל הזה אי אפשר לקבוע שאחד מהם טוב יותר.
-        בחרנו ב-<span class="ltr">gemini-3.1-flash-lite</span> לפי טבלת הבחירה שבדוח (אמינות, מכסה חינמית, מספר קריאות ותמיכה בעברית). שני הכשלים של המודל השני היו
-        תשובה לא מדויקת (סיבה שגויה לסירוב, ותשובה במקום שאלת הבהרה). ריצה מלאה של סט הפיתוח היא כ-62 קריאות,
-        מתוך מכסה חינמית של 500 ביום.
+        בטבלת הבחירה שבדוח (אמינות, מכסה חינמית, זמן תשובה ותמיכה בעברית) שניהם קיבלו אותו ציון, ולפי כלל שנקבע לפני הריצה
+        הכריע המודל שענה מהר יותר: <span class="ltr">gemini-3.1-flash-lite</span> (חציון 2.0 שניות, מול 2.2). המודל השני נכשל בשאלה אחת: על "שבץ אותי למשמרת"
+        הוא סירב, במקום לשאול מי כותב ולאיזו משמרת. ביום הריצה המודל שנבחר לא ענה ב-17% מהניסיונות (השני: 6%), ולכן באפליקציה,
+        אם אין תשובה תוך 8 שניות, עונה המודל השני. ריצה מלאה של סט הפיתוח היא כ-95 קריאות, מתוך מכסה חינמית של 500 ביום.
       </p>
-      <p>
-        <strong>מה למדנו:</strong> כשיש שני עובדים בשם יוסי, המודל לפעמים בחר אחד מהם בעצמו, למרות שהפרומפט אמר לשאול.
-        ההערכה תפסה את זה, ותיקנו את זה בקוד: שם מלא שהמנהל לא כתב מחזיר את רשימת המועמדים במקום להריץ את הכלי.
-        את מה שחייב לקרות תמיד, אוכפים בקוד ולא בפרומפט.
-      </p>
+    </div>
+    <div class="content" id="lessons">
+      <p><strong>מה למדנו מהעבודה עם AI:</strong></p>
+      <ul>
+        <li><strong>מה שחייב לקרות תמיד, אוכפים בקוד ולא בפרומפט.</strong> כשיש שני עובדים בשם יוסי, המודל לפעמים בחר
+          אחד מהם לבד, למרות שהפרומפט אמר לשאול. היום קריאה עם שם שהמנהל לא כתב נעצרת בקוד.</li>
+        <li><strong>32 מתוך 32 לא אומר שהסוכן עובד.</strong> כל שאלות ההערכה היו הודעה אחת, בלי "מחר" ובלי המשך שיחה.
+          בשיחה אמיתית, אחרי "לאיזה יוסי?", ענינו "הראשון", והסוכן כתב שתיקן את הסידור אף ששום כלי לא רץ.
+          תיקנו, והוספנו להערכה שיחות ותאריכים.</li>
+        <li><strong>לא מאמינים לתיאור של המודל, בודקים.</strong> רשימת השינויים שהמנהל רואה נכתבת בקוד, מהשוואה של שני הסידורים.</li>
+      </ul>
     </div>
   </div>
 </section>
