@@ -35,6 +35,7 @@ ui/manager.py      # manager app: weekly schedule (by post / by employee / backu
 ui/answers.py      # the tables under a chat answer, from the tool results
 ui/employee.py     # employee app (phone): mark and send X's, see the published schedule
 ui/share.py        # the WhatsApp message of a published week
+ui/schedule_pdf.py # the weekly schedule as a one-page PDF (the download button)
 ui/style.py        # shared CSS and renderers (board_html, page_header, tiles)
 data/generate.py   # synthetic data, seed 42, three months of history
 supabase/          # schema.sql, atomic_writes.sql (transactions; run before deploying) + seed.py
