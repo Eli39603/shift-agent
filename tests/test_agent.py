@@ -247,6 +247,21 @@ def test_an_open_question_is_asked_even_if_the_model_does_not():
     assert r["answer"] == asked                      # a proper question stays in the model's words
 
 
+def test_an_unknown_name_ends_with_a_question():
+    """Evaluation run v7 (e04): "no employee called Moshe, try again" left the manager with an error."""
+    manager = ask("משה לא יכול ביום רביעי")
+    for said in ("לא נמצא עובד בשם משה. בדוק את השם ונסה שוב.", "הסידור נבנה בלי משה."):
+        r, _ = run(manager, reply(calls=[solve_for("משה")]), reply(said))
+        assert r["answer"] == "לא נמצא עובד בשם משה. למי הכוונה?"
+    r, _ = run(manager, *[reply(calls=[solve_for("משה")])] * agent.MAX_STEPS)
+    assert r["error"] is None and r["answer"].endswith("למי הכוונה?")
+    asked = "אין עובד בשם משה. למי התכוונת?"
+    r, _ = run(manager, reply(calls=[solve_for("משה")]), reply(asked))
+    assert r["answer"] == asked                      # its own question stays
+    r, _ = run(manager, reply(calls=[solve_for("משה")]), reply(calls=[solve_for("דנה")]), reply("מוכן"))
+    assert r["answer"].startswith("מוכן")            # a later call settled it
+
+
 def test_a_model_that_keeps_trying_ends_with_the_question():
     r, _ = run(ask("יוסי לא יכול ביום רביעי"), *[reply(calls=[solve_for("יוסי")])] * agent.MAX_STEPS)
     assert r["error"] is None and "למי הכוונה" in r["answer"]

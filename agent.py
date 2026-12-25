@@ -345,10 +345,11 @@ def _quotes_prompt(text: str) -> bool:
 
 
 def _open_question(steps: list[dict]) -> dict | None:
-    """The last "which one did you mean?" of this answer, unless a later call settled it."""
+    """The last "which one did you mean?" of this answer, unless a later call settled it. A name that is
+    not on the staff is such a question too, also when nobody's name is close to it (no candidates)."""
     later = set()
     for s in reversed(steps):
-        if s["result"].get("candidates"):
+        if "candidates" in s["result"]:
             return None if later & {s["tool"], "solve_schedule", "validate_schedule"} else s["result"]
         if not s["result"].get("error"):
             later.add(s["tool"])
@@ -357,6 +358,8 @@ def _open_question(steps: list[dict]) -> dict | None:
 
 def _ask(result: dict) -> str:
     names = [c["name"] for c in result["candidates"]]
+    if not names:
+        return f"{result['error']}. למי הכוונה?"
     if len(names) == 1:
         return f"{result['error']}. הכוונה ל{names[0]}?"
     return f"{result['error']}: {', '.join(names[:-1])} ו{names[-1]}. למי הכוונה?"
@@ -371,8 +374,9 @@ def _checked(text: str, steps: list[dict]) -> str:
     text = ISO_DATE.sub(r"\3.\2.\1", STRAY.sub("", text)).strip()
     question = _open_question(steps)
     if question:
-        named = sum(c["name"] in text for c in question["candidates"])
-        return text if named >= min(2, len(question["candidates"])) else _ask(question)
+        names = [c["name"] for c in question["candidates"]]
+        asked = sum(n in text for n in names) >= min(2, len(names)) if names else "?" in text
+        return text if asked else _ask(question)
     builds = [s["result"] for s in steps if s["tool"] in ("solve_schedule", "validate_schedule")]
     if builds and builds[-1].get("error") and not any(r.get("draft_id") for r in builds) \
             and not any(w in text for w in ("לא", "אין", "אי אפשר", "?")):

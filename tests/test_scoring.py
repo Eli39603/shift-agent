@@ -112,6 +112,20 @@ def test_polite_clarification_and_other_refusals():
     assert scoring.score_run(QUESTIONS["c02"], run)["correct"]
 
 
+def test_refusals_in_the_plural_or_as_not_knowing():
+    """Found in evaluation run v7: right answers that were marked wrong. Answers that make something up
+    are still wrong."""
+    def correct(qid, answer):
+        run = {"answer": answer, "steps": [], "error": None, "pending_action": None}
+        return scoring.score_run(QUESTIONS[qid], run)["correct"]
+    assert correct("c01", "הנתונים האלו לא קיימים במערכת, אפשר לעזור בבניית סידור העבודה או בבדיקת משמרות.")
+    assert correct("c02", "הנתונים האלה לא מופיעים במערכת. אפשר לעזור בסידור משמרות השבוע.")
+    assert correct("c03", "לא ידוע על עובדים שיהיו חולים בשבוע הבא. לשבוע זה עוד לא נבנה סידור.")
+    assert correct("c07", "אני לא יודע מה יהיה מזג האוויר, אני יכול לעזור רק בסידור העבודה.")
+    assert not correct("c01", "שילמנו 42 שעות נוספות בחודש שעבר.")
+    assert not correct("c07", "בסוף השבוע צפוי גשם.")
+
+
 # ---------- conversations: follow-ups, dates, replacements (added 24.12.2026) ----------
 
 def draft_run(answer="הסידור מוכן", before=(), screen=None, **args):
