@@ -4,8 +4,8 @@
   provider. Switching model or provider is configuration (MODELS), not code.
 - At most MAX_STEPS model calls per question.
 - Fallback (app only): when a model hits its rate limit (429), its provider fails or it does not
-  answer within CALL_SECONDS, the next model in MODELS answers. The evaluation never falls back:
-  it measures one model.
+  answer in time (SWITCH_SECONDS for the first model, CALL_SECONDS for the others), the next model in
+  MODELS answers. The evaluation never falls back: it measures one model.
 - Dates in a message ("tomorrow", "next Tuesday", "17.12") are worked out in code (dates.py) and
   added to it, so the model never counts days.
 - Tool errors go back to the model as observations; they never crash the loop. An answer that hides
@@ -39,6 +39,7 @@ BASE_URL = os.getenv("BASE_URL", "https://openrouter.ai/api/v1")
 DEFAULT_MODEL = os.getenv("MODEL", "")
 MAX_STEPS = 6
 CALL_SECONDS = 15      # one model call; an answer usually takes 1-4 seconds
+SWITCH_SECONDS = 8     # the same for the first model in the app, where the next one is ready to answer
 CONNECT_SECONDS = 3    # reaching the provider at all, per network address
 TURN_SECONDS = 60      # after this long, no further model is tried for the same question
 PROVIDERS = {
@@ -443,7 +444,7 @@ def run_agent(history: list[dict], client=None, model: str | None = None, max_st
     chain = [model] + ([m for m in MODELS if m != model] if fallback else [])
     earlier = earlier_steps or []
     r, used, skipped, calls, started = None, None, [], 0, time.monotonic()
-    for m in chain:
+    for i, m in enumerate(chain):
         if r and time.monotonic() - started > TURN_SECONDS:
             break
         c = client or make_client(m)
@@ -451,7 +452,7 @@ def run_agent(history: list[dict], client=None, model: str | None = None, max_st
             skipped.append(m)
             continue
         r = _run_once(history, c, m, max_steps, system_prompt() + earlier_results(earlier), _latest_draft(earlier),
-                      earlier_steps is not None)
+                      earlier_steps is not None, SWITCH_SECONDS if fallback and i == 0 else None)
         calls += r["model_calls"]
         if r["error"] not in API_ERRORS:
             used = m
@@ -485,8 +486,9 @@ def _with_dates(history: list[dict], screen: str | None) -> list[dict]:
 
 
 def _run_once(history: list[dict], client, model: str, max_steps: int, prompt: str,
-              screen: str | None = None, screen_known: bool = False) -> dict:
-    """The agent loop on one model."""
+              screen: str | None = None, screen_known: bool = False, seconds: int | None = None) -> dict:
+    """The agent loop on one model. `seconds`: a time limit for each call, instead of the client's."""
+    limit = {"timeout": httpx2.Timeout(seconds, connect=CONNECT_SECONDS)} if seconds else {}
     messages = [{"role": "system", "content": prompt}, *_with_dates(history, screen)]
     told = prompt.partition("## Earlier tool results")[2] + " ".join(m["content"] for m in history
                                                                      if m["role"] == "assistant")
@@ -494,8 +496,8 @@ def _run_once(history: list[dict], client, model: str, max_steps: int, prompt: s
     for calls_made in range(1, max_steps + 1):
         try:
             response = client.chat.completions.create(
-                model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0)
-        except openai.APIError as e:            # also no answer within CALL_SECONDS
+                model=model, messages=messages, tools=TOOL_SCHEMAS, temperature=0, **limit)
+        except openai.APIError as e:            # also no answer in time
             code = _api_error(e)
             return _result(FRIENDLY[code], steps, code, None, calls_made)
         if not getattr(response, "choices", None):      # OpenRouter may send an error with status 200

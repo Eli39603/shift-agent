@@ -376,6 +376,19 @@ def test_no_answer_in_time_moves_to_the_next_model(monkeypatch):
     assert r["answer"] == "עניתי" and r["model"] == agent.COMPARED[1] and r["skipped"] == [agent.COMPARED[0]]
 
 
+def test_the_app_does_not_wait_long_for_the_first_model(monkeypatch):
+    """Seen while recording the demo: the chosen model was down, and every question waited 15 seconds for it."""
+    first, second = FakeClient([api_error(openai.APITimeoutError)]), FakeClient([reply("עניתי")])
+    monkeypatch.setattr(agent, "make_client", {agent.COMPARED[0]: first, agent.COMPARED[1]: second}.get)
+    agent.run_agent(ask(), model=agent.COMPARED[0], fallback=True)
+    limit = first.requests[0]["timeout"]
+    assert (limit.read, limit.connect) == (agent.SWITCH_SECONDS, agent.CONNECT_SECONDS)
+    assert "timeout" not in second.requests[0]      # the next model gets the client's full limit
+    alone = FakeClient([reply("עניתי")])
+    agent.run_agent(ask(), client=alone, model=agent.COMPARED[0])
+    assert "timeout" not in alone.requests[0]       # and so does the evaluation, which never falls back
+
+
 def test_an_error_sent_as_an_answer_moves_to_the_next_model(monkeypatch):
     """OpenRouter may send an error with status 200: a response without choices."""
     clients = {agent.COMPARED[0]: FakeClient([SimpleNamespace(choices=None, error={"code": 502})]),
