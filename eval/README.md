@@ -52,7 +52,7 @@ none used a relative date.
 | "Build next week" → "who works on Thursday night?" | `get_week` read only published weeks, so sometimes it named people who were not on the shift. | `get_week` answers from the draft on the screen. |
 | "Who can replace Dana?" | It worked it out alone: one wrong name and three missing. | `get_week` returns `can_replace`, checked against every rule. |
 | Cancel a proposal → "publish it" | It offered to publish the cancelled schedule. | A cancelled proposal is deleted. |
-| Anything, when Google was slow | One answer took 7 minutes and 38 seconds. | 15 seconds for a call, then the next model. |
+| Anything, when Google was slow | One answer took 7 minutes and 38 seconds. | A time limit for every call (15 seconds, and 8 for the first model in the app), then the next model. |
 
 The development set now has 12 questions of these kinds, and the held-out set 6 new ones, written before v7 ran.
 The new development questions were first tried on 3.5-flash-lite on 24.12 (44/44). After that we changed some
@@ -85,9 +85,14 @@ staff) was fixed because of e04, the development question of the same kind.
 - The scorer checks the schedule and the facts that were asked for, not every sentence. We read all 88 development
   answers of v8 too, and found one wrong sentence that it counts as right: 3.5, n06, "including Tomer on Sunday
   morning", when he had only been made available. Counting it would give 3.5 42/44. The choice stays the same.
-- Both models sometimes did not answer (503 from Google, or nothing within 15 seconds) and were asked again;
-  `results.md` has the counts. 3.1 also stopped twice at n10, after four attempts each time, and the run was
-  resumed: those eight attempts are not in the count. In the app the next model answers instead.
+  Later, in the app, 3.1 said that the week of 27.12 lacks a worker "because everyone marked X", when Noa was
+  free. The table under the answer, which is written in code, was right.
+- Both models sometimes did not answer (503 from Google, or nothing within 15 seconds) and were asked again. In
+  v7 and v8 together, all on 25.12.2026, that was 30 of 172 attempts for 3.1 (17%) and 9 of 151 for 3.5 (6%).
+  The count in `results.md` has eight fewer: 3.1 stopped twice at n10, after four attempts each time, and the run
+  was resumed. The selection table does not measure this, and we did not change it after seeing the results. In
+  the app the next model answers instead. After v8 we cut the wait for the first model there from 15 seconds to 8;
+  the evaluation does not use that path.
 - The development questions were used to find the fixes, so that score is optimistic. The held-out score is
   the more honest one, but with 18 questions its interval is wide.
 

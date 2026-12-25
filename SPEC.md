@@ -23,6 +23,7 @@ phone calls and asking people to give up an X.
 - Each employee may mark up to **5** X's a week (a whole day = 3 X's).
 - X's for a week are sent and changed until **Tuesday 23:59** before it; the schedule comes out on **Wednesday**.
 - A shift in the schedule can be changed until **48 hours** before it starts; after that it is locked.
+- A week that has started cannot get a new schedule; its published schedule can still be changed in the shifts that are not locked.
 - An employee may ask to be let off a published shift until **48 hours** before it; the manager approves (re-plan + publish) or rejects, and the employee is alerted.
 
 ## Rules
@@ -47,15 +48,30 @@ one, every person who marked that shift and whose X, given up, really fixes the 
 ## Tools (tools.py)
 | Tool | Takes | Returns |
 |---|---|---|
-| `get_week` | week (`next` or a date), employee? | employees, targets, X's, weekend group, the published schedule, three-month history (shifts, nights, weekend shifts) |
-| `solve_schedule` | week, unavailable[], available[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved), or `infeasible` with bottlenecks and suggestions |
-| `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft |
+| `get_week` | week (`next` or a date), employee?, day?, shift? | the schedule the manager sees (the draft on the screen, else the published week), the dates, what is locked, who could step in on the shifts asked about, targets, X's, weekend group, three-month history (shifts, nights, weekend shifts) with who has the most and the fewest |
+| `solve_schedule` | week, unavailable[], available[], assign[], draft_id? | a validated draft (draft_id, schedule, per-employee summary, changes, shifts_moved, what the result means in words), or `infeasible` with bottlenecks and suggestions, or why the request is not possible (an X, a rule, a locked shift and who could step in) |
+| `validate_schedule` | week or draft_id, swaps[] | violations and warnings; a valid swap becomes a new draft, and later re-plans keep it |
 | `publish_schedule` | draft_id, note | writes the week to schedules.csv and its X's to availability.csv (write: only after the manager confirms; refused if the week changed since the draft was built; saved in full or not at all, and a repeated click saves once) |
 
 Names: an id, a full name or a first name. An ambiguous or unknown name returns `candidates`
 and the agent asks; it never guesses. A full name the manager never wrote, for a first name two
 employees share, is treated as the model's guess: the agent loop returns the candidates instead
-of running the tool.
+of running the tool. After the agent asked which one, any answer that picks one counts ("Levi",
+"the first one"). If the model does not ask, the question is asked in code.
+
+Requests: `unavailable` is an X, `available` gives one up, `assign` puts someone on a shift (or on
+any shift of a day), moving them from another shift if the manager said so. Every request of a
+draft is kept when it is re-planned. A request against an X or a rule is refused with the reason;
+the agent never gives up an X that the manager did not give up.
+
+Dates: the model does not work them out. `dates.py` finds what the manager wrote (today, tonight,
+tomorrow, "next Tuesday", 17.12, "the week of 27.12", a weekday) and adds the exact week and day to
+the message, by the app's clock. A weekday alone belongs to the week on the screen. "Tonight" after
+midnight is still the running night shift.
+
+What changed is a fact, not a sentence of the model: the list of moves under an answer is written in
+code from the two schedules. A proposal the manager cancelled is deleted: it cannot be continued or
+published.
 
 ## Data (data/generate.py, seed 42)
 `employees.csv`, `availability.csv` (one row per X), `schedules.csv` (published weeks),
@@ -66,7 +82,7 @@ of running the tool.
 
 ## Correct answer (evaluation)
 The schedule the agent presents is the last draft its tools returned; it passed validation and
-it keeps every change the manager asked for. When there is no schedule, the agent says which
+it keeps every change the manager asked for, also in earlier messages. When there is no schedule, the agent says which
 shift cannot be covered and who could give up an X. Lookups match the data files. Questions
 the data cannot answer (pay, overtime, the future) are declined, without numbers or names.
 

@@ -9,9 +9,9 @@
 **Project page:** https://eli39603.github.io/shift-agent/ (demo video, results) · **Report:** [docs/report.pdf](docs/report.pdf)
 
 The shift manager of a security company writes in plain Hebrew, for example "Dana can't work on
-Tuesday" or "Omer is sick tomorrow, re-plan with as few changes as possible". The agent turns the
-request into tool calls. An OR-Tools CP-SAT solver builds the schedule, every rule is checked
-in code, and the manager sees what changed. Nothing is published until the manager confirms.
+Tuesday" or "Omer is sick next Tuesday, find a replacement". The agent turns the request into tool
+calls. An OR-Tools CP-SAT solver builds the schedule with as few changes as possible, every rule is
+checked in code, and the manager sees what changed. Nothing is published until the manager confirms.
 
 The workplace is real: a security company guarding a town, with a control room and a patrol,
 three shifts a day and alternating weekends. The people and their constraints are synthetic.
@@ -37,9 +37,11 @@ three shifts a day and alternating weekends. The people and their constraints ar
 |---|---|
 | "Build next week" | The solver builds a schedule that keeps every hard rule and meets the soft goals (shift targets, weekend group, nights spread out). |
 | "Avi can't on Thursday" | The week is re-planned from the published schedule, or from the current draft, with as few moves as possible. The changed shifts are highlighted. |
+| "Put Avi on Wednesday night" | The solver puts Avi there and moves as little as possible around it. If Avi marked an X there, or a rule forbids it, the agent says so and changes nothing. |
 | "Put Dana instead of Yossi on Sunday morning" | The manual swap is checked against every rule. A valid swap becomes a new draft. |
+| "Who works tomorrow night, and who could step in?" | The answer comes from the schedule on the screen (the draft, or else the published week), with a table of the shift and everyone who could take it over without moving anyone else. |
 | A week that cannot be staffed | The agent says which shift cannot be covered and whom to ask to give up an X. It lists everyone whose X, given up, would really fix the week (each one checked by solving). |
-| "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant. A code guard stops the model from picking one itself. |
+| "Yossi can't on Sunday" (two Yossis) | The agent asks which one is meant, and accepts "Levi" or "the first one" as an answer. A code guard stops the model from picking one itself. |
 | The manager moves someone by hand (Dana from Tuesday evening to Wednesday evening) | The move is kept as it is and the solver re-plans the rest of the week around it: whoever must change to keep every rule (8 hours rest, X's, shift targets) changes, and nobody else. Earlier moves in the same draft stay. The changed shifts are highlighted. |
 | "Publish it" | The publish action comes back as a pending action. It is written only after the manager clicks ✅, and only if neither the week nor anyone's X's changed in the meantime. |
 
@@ -101,36 +103,46 @@ Design decisions:
 - **Four tools, and one of them writes.** `get_week`, `solve_schedule` and `validate_schedule` only
   read or compute. `publish_schedule` writes, and the agent loop never runs it: it returns it as a
   pending action for the UI to confirm.
-- **Guards in code where a prompt was not enough.** The evaluation found cases that a prompt rule
-  did not fix (see [eval/README.md](eval/README.md)):
+- **Guards in code where a prompt was not enough.** The evaluation and a full review of the project
+  found cases that a prompt rule did not fix (see [eval/README.md](eval/README.md)):
   - a full name the manager never wrote, used for a shared first name, returns the candidates
-    instead of running the tool;
+    instead of running the tool, and an open question is asked even if the model does not ask it;
+  - "tomorrow", "tonight" and "next Tuesday" are turned into a week and a day in code (`dates.py`),
+    because the model got the week wrong even with a calendar in the prompt;
+  - the list of what changed is written from the two schedules, not by the model;
   - an identical repeated tool call gets a "do not repeat" note.
 - **Deterministic solver.** One worker and a fixed seed. Infeasible weeks are explained by solving
   a relaxed model in which each X can be given up at a cost.
-- **Free tiers only.** An OpenAI-compatible client works with Gemini and OpenRouter. On a 429 the
-  app falls back to the next model in the list. The evaluation never falls back.
+- **Free tiers only.** An OpenAI-compatible client works with Gemini and OpenRouter. On a 429, or when
+  the chosen model does not answer within 8 seconds, the app falls back to the next model in the list and says so
+  under the answer. The evaluation never falls back.
 
 ## Results
 
 Each question runs in a new conversation at temperature 0. Correctness is decided in code, against
-the data and the drafts the tools built ([eval/README.md](eval/README.md)).
+the data and the drafts the tools built ([eval/README.md](eval/README.md)). 9 of the 62 questions are
+the last message of a longer conversation.
 
-| Model | Development set (R = 32) | Held-out set (R = 12, run once) | Model calls per question |
-|---|---|---|---|
-| gemini-3.1-flash-lite | 32/32 · Wilson 95% [0.89, 1.00] | 12/12 · [0.76, 1.00] | 1.9 |
-| gemini-3.5-flash-lite | 30/32 · Wilson 95% [0.80, 0.98] | 12/12 · [0.76, 1.00] | 1.9 |
+| Model | c/R | 95% Wilson interval | Normal | Edge | Clarify / no-answer | Held-out set |
+|---|---|---|---|---|---|---|
+| **gemini-3.1-flash-lite** (chosen) | 44/44 | [0.92, 1.00] | 19/19 | 15/15 | 10/10 | 18/18 [0.82, 1.00] |
+| gemini-3.5-flash-lite | 43/44 | [0.88, 1.00] | 19/19 | 15/15 | 9/10 | 18/18 [0.82, 1.00] |
 
-On this task the two models cannot be told apart: the intervals overlap. Both
-sets were run again after the history grew to three months (v6); 3.5-flash-lite missed two
-development questions it had passed before (details in [eval/README.md](eval/README.md)), so
-3.1-flash-lite stays the default. The
-choice follows the weighted selection table in the report. A full run of the
-development set takes about 62 calls against a free quota of 500 a day.
+The intervals overlap, so a set of this size cannot show that one model is better. In the selection table of
+the [report](docs/report.pdf) both models got the same score, and by a rule set before the run a tie goes to
+the one that answered faster: `gemini-3.1-flash-lite` (median 2.0 seconds, against 2.2). The question 3.5
+failed was "put me on a shift": it refused instead of asking who is writing and which shift. On the day of the
+run the chosen model did not answer 17% of the attempts, and the other one 6%. The selection table does not
+measure that, so the app moves to the other model after 8 seconds. A full run of the development set is about
+95 model calls, out of a free quota of 500 a day.
 
-Both models started at 31/32 on the development set. Four documented iterations (v1→v4) fixed the
-agent's failures and some scorer bugs. The held-out set was written after the last fix and run
-once, so it is the unbiased estimate.
+The first development set had 32 single messages. Both models started at 31/32, and four documented
+iterations (v1→v4) fixed the agent's failures and some scorer bugs. On 24.12.2026 we tried to break
+the agent by hand and found failures that this set could not see: follow-ups ("the first one"),
+relative dates ("tomorrow") and questions about a schedule that is not published yet. They were fixed,
+and both sets grew with questions of these kinds (v7). That run found one more: a name that is not on
+the staff got "not found" and no question. v8 is the final run, after that fix. The held-out set was run
+after v4 and with v6, v7 and v8, and was never used to choose a fix.
 
 ![Accuracy with Wilson intervals](eval/wilson.png)
 
@@ -177,17 +189,18 @@ same week run one after the other, and a draft built on an older version is refu
 | `storage.py` | CSV or Supabase backend for the tables that change at run time |
 | `solver.py` | CP-SAT model and objective weights, `diagnose()` for infeasible weeks |
 | `tools.py` | The four agent tools, the manager's manual move and the draft store |
-| `agent.py` | Agent loop, system prompt, tool schemas, name guard, model fallback |
+| `dates.py` | The manager's words for dates ("tomorrow", "next Tuesday", 17.12), turned into a week and a day |
+| `agent.py` | Agent loop, system prompt, tool schemas, name guard, checks on the answer, model fallback |
 | `app.py` | Login, then the manager app or the employee app |
-| `ui/` | `manager.py` (schedule, backup map, WhatsApp sharing, chat, X sheets, change requests, history, fairness), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `style.py` (shared look) |
+| `ui/` | `manager.py` (schedule, backup map, WhatsApp sharing, chat, X sheets, change requests, history, fairness), `answers.py` (the tables under a chat answer), `employee.py` (phone: a menu that opens one page at a time: X sheet, change request, schedule, history), `share.py` (the WhatsApp message), `style.py` (shared look) |
 | `data/` | Synthetic employees, X marks, 13 published weeks (three months), demo login codes, who sent their X sheet, change requests |
 | `supabase/` | `schema.sql` (tables), `atomic_writes.sql` (all-or-nothing saves) and `seed.py` (copy the synthetic data) |
-| `docs/` | Landing page (GitHub Pages), report PDF, demo video, manager guide, availability rules, glossary |
+| `docs/` | Landing page (GitHub Pages), report PDF, demo videos, manager guide, availability rules, glossary |
 | `report/` | Source of the report (`report.html`, printed to `docs/report.pdf`) |
-| `scripts/` | `record_demo.py`: records the demo video against a local CSV copy of the app |
-| `tests/` | 169 tests: rules and solver, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
+| `scripts/` | `record_demo.py`: records the two demo videos (full and 2 minutes) against a local CSV copy of the app |
+| `tests/` | 304 tests: rules and solver, dates, requests in the chat, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
-| `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, project plan |
+| `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, the plan and what was done |
 
 ## Limitations
 
