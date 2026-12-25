@@ -31,13 +31,14 @@ TIME_LIMIT = 10.0
 
 
 def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = False,
-          pins: dict | None = None, blocked: set | None = None) -> dict:
+          pins: dict | None = None, blocked: set | None = None, must: set | None = None) -> dict:
     """Return {"status": "ok" | "infeasible" | "timeout", "assign": {(day, shift, post): id}, "released": [...]}.
     "infeasible" is proven; "timeout" means no answer within TIME_LIMIT, so nothing is known.
     `base` is a published schedule to stay close to. With relax=True the X's become soft
     (each one given up costs W_RELEASE), which is how `diagnose` finds the fewest to release.
-    The manager's own moves are hard: `pins` {(day, shift, post): id} must stay as they are, and
-    `blocked` {(id, day, shift)} must not work that shift (without becoming an X)."""
+    The manager's own moves are hard: `pins` {(day, shift, post): id} must stay as they are,
+    `blocked` {(id, day, shift)} must not work that shift (without becoming an X), and `must`
+    {(id, day, shift)} work that shift at either post (shift None: any shift that day)."""
     staff = core.employees()
     ids = [e["employee_id"] for e in staff]
     group = core.weekend_group(week)
@@ -59,6 +60,9 @@ def solve(week: dt.date, x_marks: set, base: dict | None = None, relax: bool = F
     for e, d, s in blocked or ():
         if e in ids:
             m.Add(work[e, (d, s)] == 0)
+    for e, d, s in must or ():
+        if e in ids:
+            m.Add(sum(work[e, (d, t)] for t in ([s] if s else core.SHIFTS)) >= 1)
 
     cost, released = [], []
     for emp in staff:

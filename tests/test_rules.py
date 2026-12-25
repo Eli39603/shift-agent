@@ -271,3 +271,13 @@ def test_history_weeks_are_the_past_published_ones():
     assert weeks[0] == dt.date(2026, 12, 6) and weeks == sorted(weeks, reverse=True)
     assert dt.date(2026, 12, 13) not in weeks                  # published, but still ahead
     assert len(weeks) == 12 and all(core.published(w) for w in weeks)
+
+
+def test_warnings_read_right_for_any_employee_and_any_number(good):
+    student = next(e for e in core.employees() if e["employment"] == "student")
+    cell = next(c for c, e in good.items() if c[0] == "sat" and e != student["employee_id"])
+    texts = [w["text"] for w in core.validate(PLANNING, {cell: student["employee_id"]}, set())["warnings"]
+             if w["employee_id"] == student["employee_id"]]
+    assert texts == [f"{student['name']}: משמרת אחת במקום 2",
+                     f"{student['name']}: משמרת אחת בסוף השבוע, לא לפי התורנות"]
+    assert core.shifts_text(3) == "3 משמרות"

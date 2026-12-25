@@ -16,7 +16,8 @@ Full requirements: `SPEC.md`. Synthetic data. Free LLM tiers only.
   and the evaluation all use it; never copy a rule elsewhere.
 - Every agent tool is deterministic and returns a JSON-serializable dict; on failure it returns
   `{"error": "<message>"}` and never raises.
-- The model never builds or edits a schedule: solve_schedule / validate_schedule do.
+- The model never builds or edits a schedule: solve_schedule / validate_schedule do. It does not
+  work out dates (`dates.py` does) or describe who moved (written in code from the two schedules).
 - Days are `sun..sat`, shifts `morning/evening/night`, posts `control/patrol`. Hebrew only in
   text meant for people.
 - Type hints on every public function.
@@ -27,17 +28,19 @@ core.py            # days, shifts, posts, targets, data access, validate()
 storage.py         # CSV (default, tests, eval) or Supabase (live app) for availability/submissions/schedules
 solver.py          # CP-SAT model, objective weights, diagnose() for infeasible weeks
 tools.py           # the 4 agent tools + in-memory drafts
-agent.py           # agent loop (max 6 model calls), system prompt, tool schemas, fallback
+dates.py           # the manager's words for dates ("tomorrow", "next Tuesday", 17.12) -> week and day
+agent.py           # agent loop (max 6 model calls), system prompt, tool schemas, checks on the answer, fallback
 app.py             # login, then one of the two apps
 ui/manager.py      # manager app: weekly schedule (by post / by employee / backup map), chat, X sheets, fairness
+ui/answers.py      # the tables under a chat answer, from the tool results
 ui/employee.py     # employee app (phone): mark and send X's, see the published schedule
 ui/share.py        # the WhatsApp message of a published week
 ui/style.py        # shared CSS and renderers (board_html, page_header, tiles)
 data/generate.py   # synthetic data, seed 42, three months of history
 supabase/          # schema.sql, atomic_writes.sql (transactions; run before deploying) + seed.py
 tests/             # pytest: rules + solver, tools, storage (fake Supabase), agent loop (fake model), scorer
-eval/              # questions.json (32, dev), heldout.json (12), scoring.py, run_eval.py, report.py, results/
-docs/              # landing page (GitHub Pages), report.pdf, demo.mp4, the team's guides
+eval/              # questions.json (44, dev), heldout.json (18), scoring.py, run_eval.py, report.py, results/
+docs/              # landing page (GitHub Pages), report.pdf, demo.mp4, demo-short.mp4, the team's guides
 ```
 
 ## Do / Don't
@@ -49,8 +52,8 @@ docs/              # landing page (GitHub Pages), report.pdf, demo.mp4, the team
 - Don't tune the agent on `eval/heldout.json`: it measures, it is not for fixing. Fixes are found
   with the development set and logged in `eval/README.md`.
 - Don't commit `.env` or any API key. Don't commit directly to `main`.
-- Day-to-day work goes to the `eliran` branch (CI runs on every push). At the end of each
-  stage, one PR `eliran` -> `main`, reviewed by the team. Teammates' own work: their own branch + PR.
+- Every change goes to a branch and then through a PR to `main`: CI green and an approval from
+  another team member (GitHub enforces both since 22.12.2026).
 
 ## Testing
 - `ruff check .` and `pytest -q` (no API key needed; each test runs on a private copy of `data/`).

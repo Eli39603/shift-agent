@@ -483,6 +483,10 @@ def counts(assign: dict) -> dict[int, int]:
     return out
 
 
+def shifts_text(n: int) -> str:
+    return "משמרת אחת" if n == 1 else f"{n} משמרות"
+
+
 def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
     """Check a schedule against the hard rules; report the soft ones as warnings.
 
@@ -518,11 +522,11 @@ def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
         for d, s in slots:
             if (d, s) in seen:
                 violations.append({"rule": "two_posts", "employee_id": e, "day": d, "shift": s,
-                                   "text": f"{name} משובץ פעמיים ב{where(d, s)}"})
+                                   "text": f"{name}: שיבוץ כפול ב{where(d, s)}"})
             seen.add((d, s))
             if (e, d, s) in x_marks:
                 violations.append({"rule": "unavailable", "employee_id": e, "day": d, "shift": s,
-                                   "text": f"{name} סימן X על {where(d, s)}"})
+                                   "text": f"{name}: סימון X על {where(d, s)}"})
         idx = sorted({SLOT_INDEX[sl] for sl in seen})
         for a, b in zip(idx, idx[1:], strict=False):
             if b == a + 1:
@@ -546,9 +550,9 @@ def validate(week: dt.date, assign: dict, x_marks: set | None = None) -> dict:
         elif got != t:
             warnings.append({"rule": "over_target" if got > t else "under_target", "employee_id": e,
                              "shifts": got, "target": t,
-                             "text": f"{emp['name']}: {got} משמרות במקום {t}"})
+                             "text": f"{emp['name']}: {shifts_text(got)} במקום {t}"})
         weekend = sum(1 for (d, _s, _p), x in assign.items() if x == e and is_weekend(d))
         if weekend and emp["weekend_group"] != group:
             warnings.append({"rule": "weekend_off_group", "employee_id": e, "shifts": weekend,
-                             "text": f"{emp['name']} עובד בסוף שבוע שאינו בתורו ({weekend} משמרות)"})
+                             "text": f"{emp['name']}: {shifts_text(weekend)} בסוף השבוע, לא לפי התורנות"})
     return {"valid": not violations, "violations": violations, "warnings": warnings}

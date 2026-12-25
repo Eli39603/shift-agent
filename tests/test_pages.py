@@ -112,6 +112,17 @@ def test_manager_builds_and_publishes_with_the_buttons():
     assert any("הסידור פורסם" in m.value for m in at.markdown)
 
 
+@pytest.mark.parametrize("week, replaces", [("2026-12-13", True), ("next", False)])
+def test_publishing_says_whether_a_schedule_is_replaced(week, replaces):
+    draft_id = tools.solve_schedule(week=week)["draft_id"]
+    at = run_app(user={"role": "manager"})
+    at.session_state["week"], at.session_state["draft_id"] = core.parse_week(week), draft_id
+    at.run()
+    next(b for b in at.button if b.label == "פרסום הסידור").click().run()
+    question = next(i.value for i in at.info if i.value.startswith("לפרסם"))
+    assert ("הסידור הקודם" in question) == replaces
+
+
 def _open_request():
     rid = next(r["request_id"] for r in core.change_requests() if r["status"] == core.PENDING)
     at = run_app(user={"role": "manager"})
