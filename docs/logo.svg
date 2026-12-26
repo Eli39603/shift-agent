@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 136" role="img" aria-label="Shift Planner">
+  <path d="M38 60V36a26 26 0 0 1 52 0v24" fill="none" stroke="#0ACCFF" stroke-width="12" stroke-linecap="round"/>
+  <rect x="4" y="50" width="120" height="82" rx="22" fill="#09436D"/>
+  <path d="M50 76.500C48 71 43 68.500 36.500 68.500 28.500 68.500 23.500 73 23.500 79.500 23.500 94 51 88 51 102.500 51 109.500 45 113.500 37 113.500 29.500 113.500 24 110.500 22 105" fill="none" stroke="#FEFEFE" stroke-width="9" stroke-linecap="round"/>
+  <path d="M68 86v27.500" stroke="#FEFEFE" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="87" cy="86" r="19" fill="#09436D" stroke="#FEFEFE" stroke-width="8"/>
+  <path d="M87 76.500V86l6.500 4" fill="none" stroke="#0ACCFF" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

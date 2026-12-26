@@ -33,7 +33,7 @@ CURSOR = """
 window.addEventListener('DOMContentLoaded', () => {
   const c = document.createElement('div');
   c.style.cssText = 'position:fixed;z-index:2147483647;pointer-events:none;width:18px;height:18px;' +
-    'margin:-3px 0 0 -3px;border-radius:50%;background:rgba(15,110,86,.35);border:2px solid #0F6E56;' +
+    'margin:-3px 0 0 -3px;border-radius:50%;background:rgba(10,204,255,.45);border:2px solid #0D222D;' +
     'transition:transform .12s;left:640px;top:380px';
   document.body.appendChild(c);
   addEventListener('mousemove', e => { c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; }, true);
@@ -177,7 +177,9 @@ def build_and_publish(page, sick_call: str) -> None:
     click(page, "אישור השינוי")
     settle(page)
     scroll(page, -2400)
-    look(page, 2.4)                            # the week the solver built
+    look(page, 0.7)
+    center(page, page.locator("table.board").first)
+    look(page, 1.8)                            # the week the solver built
     scroll(page, 2400)
 
     ask(page, sick_call)
@@ -188,7 +190,6 @@ def build_and_publish(page, sick_call: str) -> None:
     settle(page)
     click(page, "פרסום הסידור")
     settle(page)
-    scroll(page, 1200)
     look(page, 1.4)                            # publishing asks once more
     click(page, "✅ אשר")
     settle(page)

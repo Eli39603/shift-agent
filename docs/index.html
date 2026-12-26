@@ -6,109 +6,156 @@
   <meta name="description" content="ShiftPlanner: סוכן AI שבונה ומתקן סידור משמרות שבועי לחברת אבטחה, עם פותר אופטימיזציה ובדיקת כללים בקוד.">
   <title>ShiftPlanner: סוכן AI לסידור משמרות</title>
 
-  <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded&display=block" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bulma@0.9.4/css/bulma.min.css">
 
   <style>
-    :root { --teal: #0F6E56; --teal-dark: #085041; --teal-light: #E1F5EE; --navy: #1F2A44; --muted: #5F6B7A; }
-    body { font-family: 'Heebo', sans-serif; color: var(--navy); }
-    .title, .subtitle { font-family: 'Heebo', sans-serif; color: var(--navy); }
-    .hero.is-brand { background: linear-gradient(160deg, var(--teal-dark), var(--teal)); }
-    .hero.is-brand .title, .hero.is-brand .subtitle, .hero.is-brand .authors { color: #fff; }
-    .publication-title { font-weight: 800; }
-    .authors { font-size: 1.15rem; margin-top: .6rem; }
-    .authors .affil { display: block; font-size: .95rem; opacity: .85; margin-top: .2rem; }
-    .link-block .button { margin: .25rem; font-weight: 500; }
-    .button.is-dark { background-color: #1F2A44; }
-    .button.is-light-outline { background: transparent; border: 1px solid rgba(255,255,255,.7); color: #fff; }
-    .wake-note { font-size: .9rem; color: #fff; opacity: .9; margin-top: .8rem; }
-    .section { padding: 2.5rem 1.5rem; }
-    .section h2.title { border-bottom: 3px solid var(--teal); display: inline-block; padding-bottom: .2rem; margin-bottom: 1.2rem; }
+    /* the colors of the app: two brand, two surfaces, one ink */
+    :root { --brand: #09436D; --accent: #0ACCFF; --card: #FEFEFE; --page: #F5F5F5; --ink: #0D222D; --muted: #53646E;
+            --brand-tint: #E6EDF2; --accent-tint: #DEF8FF; --line: #DEE3E6;
+            --shadow: 0 1px 2px rgba(13,34,45,.05), 0 10px 28px rgba(13,34,45,.08); }
+    html { scroll-behavior: smooth; background: var(--page); }
+    body { font-family: 'Rubik', sans-serif; color: var(--ink); }
+    .title, .subtitle, .button { font-family: 'Rubik', sans-serif; }
+    .title, .subtitle, .content strong, .table thead th, .table strong { color: var(--ink); }
+    .ms { font-family: 'Material Symbols Rounded'; font-size: 22px; line-height: 1; direction: ltr; display: inline-block;
+          white-space: nowrap; font-feature-settings: 'liga'; }
+    .button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+    .top { padding: 24px 24px 0; }
+    .banner { max-width: 1120px; margin: 0 auto; border-radius: 28px; padding: 52px 56px; color: #fff; position: relative;
+              box-shadow: 0 18px 44px rgba(9,67,109,.28); display: grid; grid-template-columns: 1fr auto; gap: 48px;
+              align-items: center;
+              background: radial-gradient(circle at 3% 108%, rgba(10,204,255,.3) 0 169px, transparent 170px),
+                          radial-gradient(circle at 15% 124%, rgba(10,204,255,.18) 0 249px, transparent 250px),
+                          radial-gradient(circle at 100% -20%, rgba(254,254,254,.08) 0 259px, transparent 260px), var(--brand); }
+    .banner h1 { font-size: 3rem; font-weight: 700; line-height: 1.15; }
+    .banner h2 { font-size: 1.4rem; margin-top: 6px; color: #E3EEF5; }
+    .banner .authors { margin-top: 18px; font-size: 1.08rem; }
+    .banner .affil { display: block; font-size: .95rem; color: #C9DCE8; margin-top: 4px; }
+    .logo-card { background: var(--card); border-radius: 26px; padding: 30px 34px 24px; text-align: center;
+                 box-shadow: 0 16px 36px rgba(13,34,45,.25); }
+    .logo-card img { width: 148px; display: block; margin: 0 auto 14px; }
+    .logo-card span { color: var(--brand); font-weight: 600; letter-spacing: .2em; margin-left: -.2em; font-size: 1.05rem;
+                      direction: ltr; display: block; white-space: nowrap; }
+    .link-block { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .link-block .button { border: none; border-radius: 12px; font-weight: 500; height: 46px; gap: 8px; color: #fff;
+                          background: #1B5279; }
+    .link-block .button:hover { background: #2A648E; color: #fff; }
+    .link-block .button.main { background: var(--accent); color: var(--ink); } .link-block .button.main:hover { background: #5CDEFF; }
+    .wake-note { font-size: .92rem; color: #E3EEF5; margin-top: 16px; max-width: 60ch; }
+
+    .section { padding: 2.6rem 1.5rem 1rem; }
+    .section h2.title { display: flex; align-items: center; gap: 14px; font-weight: 600; font-size: 1.7rem; margin-bottom: 1.1rem; }
+    .tile-icon { width: 46px; height: 46px; border-radius: 13px; display: grid; place-items: center; flex: none;
+                 background: var(--brand-tint); color: var(--brand); }
+    .tile-icon .ms { font-size: 25px; } .tile-icon.cyan { background: var(--accent-tint); }
+    .panel { background: var(--card); border-radius: 20px; box-shadow: var(--shadow); padding: 28px 32px; margin-bottom: 1.4rem; }
     .content p, .content li { line-height: 1.75; font-size: 1.05rem; }
     .content ul { margin-left: 0; margin-right: 1.4em; }
-    .video-placeholder { background: #F2F4F3; border: 2px dashed #B8C2BE; border-radius: 12px; aspect-ratio: 16 / 9;
-                         display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.1rem; }
-    .demo-video { width: 100%; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); background: #000; }
-    .demo-video.second { display: block; max-width: 760px; margin: 0 auto; }
-    .video-wrap { position: relative; aspect-ratio: 16 / 9; }
-    .video-wrap iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: 12px; }
-    figure.shot img { border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,.12); }
-    figure figcaption { color: var(--muted); font-size: .9rem; margin-top: .5rem; text-align: center; }
-    .stat { background: var(--teal-light); border-radius: 12px; padding: 1rem; text-align: center; height: 100%; }
-    .stat .num { font-size: 1.8rem; font-weight: 800; color: var(--teal-dark); direction: ltr; }
-    .stat .lbl { color: var(--muted); font-size: .95rem; }
-    table.table td, table.table th { vertical-align: middle; }
+    .content li::marker { color: var(--brand); }
+    .under { color: var(--muted); margin-top: .9rem; line-height: 1.7; }
+    .demo-video { width: 100%; border-radius: 14px; background: var(--ink); display: block; }
+    figure { margin: 0 0 1.4rem !important; }
+    figure img { border-radius: 14px; display: block; margin: 0 auto; }
+    figure figcaption { color: var(--muted); font-size: .92rem; margin-top: .8rem; text-align: center; }
+    .stat { display: flex; align-items: center; gap: 16px; background: var(--card); border-radius: 18px; padding: 20px 22px;
+            box-shadow: var(--shadow); height: 100%; }
+    .stat .num { font-size: 1.6rem; font-weight: 600; direction: ltr; text-align: right; line-height: 1.25; }
+    .stat .lbl { color: var(--muted); font-size: .93rem; }
+    table.table { background: transparent; color: var(--ink); }
+    table.table td, table.table th { vertical-align: middle; border-color: #EBEEF0; padding: .8em .75em; }
+    table.table thead th { color: var(--muted); font-weight: 500; border-bottom-width: 1px; }
+    .table-container { margin-bottom: 0 !important; }
     .ltr { direction: ltr; unicode-bidi: embed; display: inline-block; }
-    code { direction: ltr; unicode-bidi: embed; color: var(--teal-dark); background: var(--teal-light); }
-    .chosen { background: var(--teal-light) !important; font-weight: 700; }
-    .content ol.flow { counter-reset: step; list-style: none; margin-right: 0; padding-right: 0; }
-    .flow li { counter-increment: step; position: relative; padding-right: 2.6rem; margin-bottom: .7rem; }
-    .flow li::before { content: counter(step); position: absolute; right: 0; top: .1rem; width: 1.9rem; height: 1.9rem;
-                       border-radius: 50%; background: var(--teal); color: #fff; font-weight: 700; display: flex;
+    code { direction: ltr; unicode-bidi: embed; color: var(--brand); background: var(--brand-tint); border-radius: 6px; }
+    .chosen td { background: var(--accent-tint); font-weight: 600; }
+    .chosen td:first-child { border-radius: 0 10px 10px 0; } .chosen td:last-child { border-radius: 10px 0 0 10px; }
+    .content ol.flow { counter-reset: step; list-style: none; margin: 0; padding: 0; }
+    .flow li { counter-increment: step; position: relative; padding-right: 3rem; margin-bottom: 1rem; }
+    .flow li:last-child { margin-bottom: 0; }
+    .flow li::before { content: counter(step); position: absolute; right: 0; top: 0; width: 2rem; height: 2rem;
+                       border-radius: 10px; background: var(--brand); color: #fff; font-weight: 600; display: flex;
                        align-items: center; justify-content: center; }
-    .card { border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.06); height: 100%; }
-    .card .card-content h3 { font-weight: 700; margin-bottom: .4rem; color: var(--teal-dark); }
-    footer.footer { background: #F6F7F7; padding: 2rem 1.5rem; }
-    footer .content p { font-size: .9rem; color: var(--muted); }
+    .who { height: 100%; margin: 0; } .who h3 { font-weight: 600; font-size: 1.15rem; margin: 14px 0 6px; }
+    .who p { line-height: 1.7; }
+    .footer { background: transparent; padding: 2rem 1.5rem 3rem; }
+    .footer .content p { font-size: .9rem; color: var(--muted); }
+    .footer a, .under a { color: var(--brand); text-decoration: underline; }
+    @media (max-width: 860px) {
+      .top { padding: 12px 12px 0; } .banner { grid-template-columns: 1fr; padding: 28px 24px 40px; gap: 26px; border-radius: 22px; }
+      .banner h1 { font-size: 2.3rem; } .banner h2 { font-size: 1.15rem; }
+      .logo-card { order: -1; justify-self: center; padding: 20px 26px 16px; } .logo-card img { width: 96px; }
+      .section { padding: 2rem 1rem .6rem; } .panel { padding: 20px 18px; } .section h2.title { font-size: 1.4rem; }
+    }
+    @media (max-width: 700px) {      /* the tools one under the other; the models scroll sideways */
+      .tools thead { display: none; } .tools tr { display: block; padding: 12px 0; border-bottom: 1px solid #EBEEF0; }
+      .tools tr:last-child { border: none; } .tools td { display: block; border: none; padding: 4px 0 !important; }
+      .tools td:last-child::before { content: "כותב לנתונים? "; color: var(--muted); }
+      .models { min-width: 640px; }
+    }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
   </style>
 </head>
 <body>
 
 <!-- Hero -->
-<section class="hero is-brand">
-  <div class="hero-body">
-    <div class="container has-text-centered">
-      <h1 class="title is-1 publication-title">ShiftPlanner</h1>
-      <h2 class="subtitle is-3">סוכן AI לסידור משמרות שבועי</h2>
+<header class="top">
+  <div class="banner">
+    <div>
+      <h1>ShiftPlanner</h1>
+      <h2>סוכן AI לסידור משמרות שבועי</h2>
       <div class="authors">
         אלירן לוי · זנה עבד אלחי · נסיה ברוכי
         <span class="affil">קורס מודלי שפה וסוכנים ממוחשבים · אוניברסיטת אריאל · 2026–27</span>
       </div>
-
-      <div class="link-block" style="margin-top: 1.4rem;">
-        <a class="button is-white is-rounded" href="https://shiftplanner-agent.streamlit.app" target="_blank" rel="noopener">▶&nbsp; האפליקציה החיה</a>
-        <a class="button is-dark is-rounded" href="https://github.com/Eli39603/shift-agent" target="_blank" rel="noopener">הקוד ב-GitHub</a>
-        <a class="button is-light-outline is-rounded" href="report.pdf" target="_blank" rel="noopener">הדוח (PDF)</a>
-        <a class="button is-light-outline is-rounded" href="#video">סרטון (2 דקות)</a>
-        <a class="button is-light-outline is-rounded" href="#full-video">הסרטון המלא (4:24)</a>
+      <div class="link-block">
+        <a class="button main" href="https://shiftplanner-agent.streamlit.app" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">rocket_launch</span>האפליקציה החיה</a>
+        <a class="button" href="#video"><span class="ms" aria-hidden="true">play_circle</span>סרטון (2 דקות)</a>
+        <a class="button" href="#full-video"><span class="ms" aria-hidden="true">movie</span>הסרטון המלא (3:44)</a>
+        <a class="button" href="https://github.com/Eli39603/shift-agent" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">code</span>הקוד ב-GitHub</a>
+        <a class="button" href="report.pdf" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">description</span>הדוח (PDF)</a>
       </div>
       <p class="wake-note">בגרסה החינמית האפליקציה "נרדמת" אחרי זמן בלי שימוש. הטעינה הראשונה יכולה לקחת דקה, וזו לא תקלה.</p>
     </div>
+    <div class="logo-card"><img src="logo.svg" alt="הלוגו: מנעול עם האותיות S ו-P, והעיגול של ה-P הוא שעון"><span>SHIFT PLANNER</span></div>
   </div>
-</section>
+</header>
 
 <!-- Video -->
 <section class="section" id="video">
   <div class="container is-max-desktop">
-    <div class="has-text-centered"><h2 class="title is-3">סרטון דמו: משימה אחת, מההתחלה ועד הסוף</h2></div>
-    <video class="demo-video" controls preload="metadata" poster="screenshot.jpg">
+    <h2 class="title is-3"><span class="tile-icon"><span class="ms" aria-hidden="true">play_circle</span></span>סרטון דמו: משימה אחת, מההתחלה ועד הסוף</h2>
+    <div class="panel"><video class="demo-video" controls preload="metadata" poster="screenshot.jpg">
       <source src="demo-short.mp4" type="video/mp4">
       הדפדפן לא מציג וידאו. <a href="demo-short.mp4">להורדת הסרטון</a>
     </video>
-    <p class="has-text-centered has-text-grey" style="margin-top:.6rem;">
-      2:00 דקות: המנהל בונה את השבוע בלי דנה ביום שלישי, מבקש מחליף ליוסי, מאשר ומפרסם.
+    <p class="under">
+      1:49 דקות: המנהל בונה את השבוע בלי דנה ביום שלישי, מבקש מחליף ליוסי, מאשר ומפרסם.
       על שבוע שאי אפשר לאייש הסוכן אומר למה וממי לבקש. בסוף דנה נכנסת, רואה שהסידור יצא ופותחת את המשמרות שלה.
-    </p>
+    </p></div>
 
-    <h3 class="title is-4 has-text-centered" id="full-video" style="margin: 2.4rem 0 .9rem; scroll-margin-top: 1rem;">הסרטון המלא: כל האפליקציה, התוצאות והעבודה עם AI</h3>
-    <video class="demo-video second" controls preload="metadata" poster="screenshot.jpg">
+    <h2 class="title is-3" id="full-video" style="margin-top: 2.6rem; scroll-margin-top: 1rem;"><span class="tile-icon"><span class="ms" aria-hidden="true">movie</span></span>הסרטון המלא: כל האפליקציה, התוצאות והעבודה עם AI</h2>
+    <div class="panel"><video class="demo-video" controls preload="metadata" poster="screenshot.jpg">
       <source src="demo.mp4" type="video/mp4">
       הדפדפן לא מציג וידאו. <a href="demo.mp4">להורדת הסרטון המלא</a>
     </video>
-    <p class="has-text-centered has-text-grey" style="margin-top:.6rem;">
-      4:24 דקות: עובדת מגישה X'ים. המנהל מבקש מהסוכן לבנות את השבוע, בודק את צעדי הסוכן, מבקש מחליף ליוסי
+    <p class="under">
+      3:44 דקות: עובדת מגישה X'ים. המנהל מבקש מהסוכן לבנות את השבוע, בודק את צעדי הסוכן, מבקש מחליף ליוסי
       (יש שניים כאלה, והסוכן שואל לאיזה), מאשר, מפרסם ורואה את מפת הגיבויים. אחר כך הוא שואל שאלה שאין עליה מידע,
       מי עובד מחר בלילה ומי יכול להחליף, ומבקש שבוע שאי אפשר לאייש. הוא מאשר בקשת שינוי ורואה הוגנות והיסטוריה,
       ועובדת רואה שהסידור יצא ומבקשת להשתחרר ממשמרת. בסוף: תוצאות ההערכה ומה למדנו מהעבודה עם AI.
-    </p>
+    </p></div>
   </div>
 </section>
 
 <!-- Problem -->
-<section class="section" style="background:#FAFBFB;">
+<section class="section">
   <div class="container is-max-desktop">
-    <h2 class="title is-3">הבעיה</h2>
-    <div class="content">
+    <h2 class="title is-3"><span class="tile-icon"><span class="ms" aria-hidden="true">help</span></span>הבעיה</h2>
+    <div class="content panel">
       <p>
         מנהל המשמרות בחברת אבטחה ששומרת על יישוב בונה כל שבוע סידור לשתי עמדות, חמ"ל וסיור, בשלוש משמרות ביום.
         יש 9 עובדים: 8 במשרה מלאה בשתי קבוצות סוף שבוע שמתחלפות, ועוד סטודנט.
@@ -126,8 +173,8 @@
 <!-- Solution -->
 <section class="section">
   <div class="container is-max-desktop">
-    <h2 class="title is-3">הפתרון</h2>
-    <div class="content">
+    <h2 class="title is-3"><span class="tile-icon"><span class="ms" aria-hidden="true">lightbulb</span></span>הפתרון</h2>
+    <div class="content panel">
       <p>
         המנהל כותב בעברית רגילה, למשל "דנה לא יכולה ביום שלישי" או "עומר חולה ביום שלישי הקרוב, תמצא מחליף".
         הסוכן מתרגם את הבקשה לקריאות לכלים. <strong>המודל אף פעם לא בונה סידור בעצמו:</strong> פותר אופטימיזציה
@@ -135,20 +182,20 @@
         שום דבר לא משתנה ולא מתפרסם בלי אישור של המנהל.
       </p>
     </div>
-    <figure class="shot">
+    <figure class="panel">
       <img src="screenshot.jpg" alt="הסידור השבועי באפליקציה, אחרי בקשה בצ'אט">
       <figcaption>מסך המנהל: הסידור השבועי שהסוכן בנה אחרי בקשה בצ'אט</figcaption>
     </figure>
 
     <div class="columns is-multiline" style="margin-top: 1.5rem;">
-      <div class="column is-half"><div class="card"><div class="card-content">
-        <h3>מנהל המשמרות</h3>
+      <div class="column is-half"><div class="panel who"><div>
+        <span class="tile-icon"><span class="ms" aria-hidden="true">dashboard</span></span><h3>מנהל המשמרות</h3>
         <p>בונה ומתקן את השבוע בצ'אט, מזיז עובד ידנית והפותר מסדר את השאר, מאשר בקשות שינוי ומפרסם.
            רואה מי הגיש X'ים, היסטוריה של שלושה חודשים והוגנות לאורך זמן.
-           מפת גיבויים מראה מי יכול להחליף בכל משמרת, וסידור שפורסם אפשר לשתף בוואטסאפ.</p>
+           מפת גיבויים מראה מי יכול להחליף בכל משמרת, וסידור שפורסם אפשר לשתף בוואטסאפ או להוריד כ-PDF.</p>
       </div></div></div>
-      <div class="column is-half"><div class="card"><div class="card-content">
-        <h3>העובדים, מהטלפון</h3>
+      <div class="column is-half"><div class="panel who"><div>
+        <span class="tile-icon cyan"><span class="ms" aria-hidden="true">smartphone</span></span><h3>העובדים, מהטלפון</h3>
         <p>מסמנים X'ים לשבוע הבא עד יום שלישי, רואים את הסידור עם המשמרות שלהם מודגשות,
            ומבקשים שינוי עד יומיים לפני משמרת. התשובה של המנהל קופצת להם כהתראה,
            וכשיוצא סידור הם רואים הודעה עם המשמרות שלהם.</p>
@@ -158,10 +205,10 @@
 </section>
 
 <!-- How it works -->
-<section class="section" style="background:#FAFBFB;">
+<section class="section">
   <div class="container is-max-desktop">
-    <h2 class="title is-3">איך זה עובד</h2>
-    <div class="content">
+    <h2 class="title is-3"><span class="tile-icon"><span class="ms" aria-hidden="true">account_tree</span></span>איך זה עובד</h2>
+    <div class="content panel">
       <ol class="flow">
         <li>המנהל כותב בקשה בעברית בצ'אט. "מחר" או "יום שלישי הקרוב" הופכים בקוד לתאריך מדויק.</li>
         <li>לולאת הסוכן שולחת למודל השפה את הבקשה, את ההיסטוריה ואת הגדרות הכלים. המודל מחליט איזה כלי להפעיל ועם אילו ארגומנטים.</li>
@@ -171,27 +218,27 @@
       </ol>
     </div>
 
-    <div class="table-container"><table class="table is-fullwidth is-striped">
+    <div class="panel"><div class="table-container"><table class="table is-fullwidth tools">
       <thead><tr><th>כלי</th><th>מה הוא עושה</th><th>כותב לנתונים?</th></tr></thead>
       <tbody>
         <tr><td><code>get_week</code></td><td>מחזיר את הסידור שהמנהל רואה (הטיוטה שעל המסך, או השבוע שפורסם), את ה-X'ים והיעדים, ומי יכול להחליף. עונה על שאלות כמו "מי עובד בלילה ביום חמישי?"</td><td>לא</td></tr>
         <tr><td><code>solve_schedule</code></td><td>מריץ את הפותר: בונה שבוע, מסדר מחדש כשמישהו לא יכול, או משבץ את מי שהמנהל ביקש, עם כמה שפחות שינויים. כשאין פתרון, מסביר איזו משמרת לא מתכסה וממי לבקש לוותר על X.</td><td>לא (טיוטה)</td></tr>
         <tr><td><code>validate_schedule</code></td><td>בודק החלפה ידנית מול כל הכללים, למשל "תשים את דנה במקום יוסי ביום ראשון בבוקר".</td><td>לא</td></tr>
-        <tr><td><code>publish_schedule</code></td><td>מפרסם את הסידור לעובדים. הסוכן לא מריץ אותו לבד: הוא חוזר כפעולה שממתינה לאישור המנהל.</td><td><strong>כן</strong>, אחרי ✅</td></tr>
+        <tr><td><code>publish_schedule</code></td><td>מפרסם את הסידור לעובדים. הסוכן לא מריץ אותו לבד: הוא חוזר כפעולה שממתינה לאישור המנהל.</td><td><strong>כן</strong>, אחרי אישור</td></tr>
       </tbody>
     </table></div>
-    <p class="has-text-grey">
+    <p class="under">
       הנתונים נשמרים ב-Supabase באתר החי (קובצי CSV כשמריצים מקומית). המודל מוגדר בהגדרות, ואפשר להחליף אותו מסרגל הצד:
       Gemini דרך Google AI Studio, ו-OpenRouter כגיבוי כשמגיעים למגבלת הקצב או כשהמודל שנבחר לא עונה תוך 8 שניות.
-    </p>
+    </p></div>
   </div>
 </section>
 
 <!-- Results -->
 <section class="section" id="results">
   <div class="container is-max-desktop">
-    <h2 class="title is-3">תוצאות: השוואה בין מודלים</h2>
-    <div class="content">
+    <h2 class="title is-3"><span class="tile-icon"><span class="ms" aria-hidden="true">monitoring</span></span>תוצאות: השוואה בין מודלים</h2>
+    <div class="content panel">
       <p>
         סט פיתוח של 44 שאלות (19 רגילות, 15 מקרי קצה, 10 שבהן צריך לשאול או לסרב), וסט מבחן של 18 שאלות שאף פעם לא שימש
         לבחירת תיקון. 9 מתוך כל 62 השאלות הן ההודעה האחרונה בשיחה ארוכה יותר. כל שאלה רצה בשיחה חדשה, ומה נכון נקבע בקוד,
@@ -200,25 +247,25 @@
     </div>
 
     <div class="columns">
-      <div class="column"><div class="stat"><div class="num">44/44</div><div class="lbl">סט פיתוח, המודל שנבחר</div></div></div>
-      <div class="column"><div class="stat"><div class="num">[0.92, 1.00]</div><div class="lbl">רווח וילסון 95%</div></div></div>
-      <div class="column"><div class="stat"><div class="num">18/18</div><div class="lbl">סט מבחן · <span class="ltr">[0.82, 1.00]</span></div></div></div>
+      <div class="column"><div class="stat"><span class="tile-icon"><span class="ms" aria-hidden="true">verified</span></span><div><div class="num">44/44</div><div class="lbl">סט פיתוח, המודל שנבחר</div></div></div></div>
+      <div class="column"><div class="stat"><span class="tile-icon cyan"><span class="ms" aria-hidden="true">monitoring</span></span><div><div class="num">[0.92, 1.00]</div><div class="lbl">רווח וילסון 95%</div></div></div></div>
+      <div class="column"><div class="stat"><span class="tile-icon"><span class="ms" aria-hidden="true">lock</span></span><div><div class="num">18/18</div><div class="lbl">סט מבחן · <span class="ltr">[0.82, 1.00]</span></div></div></div></div>
     </div>
 
-    <div class="table-container"><table class="table is-fullwidth">
+    <div class="panel"><div class="table-container"><table class="table is-fullwidth models">
       <thead><tr><th>מודל</th><th>c/R</th><th>רווח וילסון 95%</th><th>רגילות</th><th>מקרי קצה</th><th>לשאול / לסרב</th></tr></thead>
       <tbody>
         <tr class="chosen"><td><span class="ltr">gemini-3.1-flash-lite</span> (נבחר)</td><td><span class="ltr">44/44</span></td><td><span class="ltr">[0.92, 1.00]</span></td><td><span class="ltr">19/19</span></td><td><span class="ltr">15/15</span></td><td><span class="ltr">10/10</span></td></tr>
         <tr><td><span class="ltr">gemini-3.5-flash-lite</span></td><td><span class="ltr">43/44</span></td><td><span class="ltr">[0.88, 1.00]</span></td><td><span class="ltr">19/19</span></td><td><span class="ltr">15/15</span></td><td><span class="ltr">9/10</span></td></tr>
       </tbody>
-    </table></div>
+    </table></div></div>
 
-    <figure>
+    <figure class="panel">
       <img src="https://raw.githubusercontent.com/Eli39603/shift-agent/main/eval/wilson.png" alt="אחוז ההצלחה של כל מודל עם רווח וילסון 95%">
       <figcaption>אחוז ההצלחה של כל מודל, עם רווח וילסון 95% כקו שגיאה</figcaption>
     </figure>
 
-    <div class="content">
+    <div class="content panel">
       <p>
         <strong>איזה מודל נבחר:</strong> הרווחים של שני המודלים חופפים, ולכן בסט בגודל הזה אי אפשר לקבוע שאחד מהם טוב יותר.
         בטבלת הבחירה שבדוח (אמינות, מכסה חינמית, זמן תשובה ותמיכה בעברית) שניהם קיבלו אותו ציון, ולפי כלל שנקבע לפני הריצה
@@ -227,8 +274,8 @@
         אם אין תשובה תוך 8 שניות, עונה המודל השני. ריצה מלאה של סט הפיתוח היא כ-95 קריאות, מתוך מכסה חינמית של 500 ביום.
       </p>
     </div>
-    <div class="content" id="lessons">
-      <p><strong>מה למדנו מהעבודה עם AI:</strong></p>
+    <h2 class="title is-3" style="margin-top: 2.6rem;"><span class="tile-icon"><span class="ms" aria-hidden="true">psychology</span></span>מה למדנו מהעבודה עם AI</h2>
+    <div class="content panel" id="lessons">
       <ul>
         <li><strong>מה שחייב לקרות תמיד, אוכפים בקוד ולא בפרומפט.</strong> כשיש שני עובדים בשם יוסי, המודל לפעמים בחר
           אחד מהם לבד, למרות שהפרומפט אמר לשאול. היום קריאה עם שם שהמנהל לא כתב נעצרת בקוד.</li>

@@ -17,9 +17,10 @@ import core
 
 FONTS = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
 # The colors of the app (ui/style.py).
-TEAL, NAVY, MUTED, LINE, WHITE = (15, 110, 86), (31, 45, 61), (91, 107, 124), (205, 214, 210), (255, 255, 255)
-HEAD, WEEKEND, AMBER = (240, 244, 242), (251, 246, 234), (250, 199, 117)
-POST_COLORS = {"control": ((31, 78, 121), (227, 237, 247)), "patrol": (TEAL, (225, 245, 238))}
+BRAND, INK, MUTED, LINE, WHITE = (9, 67, 109), (13, 34, 45), (83, 100, 110), (222, 227, 230), (254, 254, 254)
+ACCENT, HEAD, WEEKEND, AMBER = (10, 204, 255), WHITE, (245, 245, 245), (255, 226, 165)
+# Per post: the title box, the text on it, and the tint of the shift column.
+POST_COLORS = {"control": (BRAND, WHITE, (230, 237, 242)), "patrol": (ACCENT, INK, (222, 248, 255))}
 MARGIN, WIDTH = 10, 277          # A4 on its side: 297 mm wide
 SHIFT_W = 32
 DAY_W = (WIDTH - SHIFT_W) / len(core.DAYS)
@@ -35,7 +36,7 @@ class _Page(FPDF):
         self.set_draw_color(*LINE)
         self.add_page()
 
-    def text_he(self, x: float, y: float, w: float, h: float, text: str, size: float, color: tuple = NAVY,
+    def text_he(self, x: float, y: float, w: float, h: float, text: str, size: float, color: tuple = INK,
                 bold: bool = False, align: str = "C") -> None:
         """One line of text in a box; a text wider than the box gets a smaller font."""
         shown = get_display(text, base_dir="R")
@@ -59,10 +60,10 @@ def _right(offset: float, w: float) -> float:
 
 def _post_table(pdf: _Page, y: float, week: dt.date, assign: dict, post: str) -> float:
     names = {i: e["name"] for i, e in core.employee_by_id().items()}
-    dark, light = POST_COLORS[post]
-    pdf.set_fill_color(*dark)
+    title, on_title, light = POST_COLORS[post]
+    pdf.set_fill_color(*title)
     pdf.rect(_right(0, SHIFT_W), y, SHIFT_W, 7, style="F")
-    pdf.text_he(_right(0, SHIFT_W), y, SHIFT_W, 7, core.POST_HE[post], 11, WHITE, bold=True)
+    pdf.text_he(_right(0, SHIFT_W), y, SHIFT_W, 7, core.POST_HE[post], 11, on_title, bold=True)
     y += 7
     pdf.box(_right(0, SHIFT_W), y, SHIFT_W, 11, HEAD)
     pdf.text_he(_right(0, SHIFT_W), y, SHIFT_W, 11, "משמרת", 10, bold=True)
@@ -74,7 +75,7 @@ def _post_table(pdf: _Page, y: float, week: dt.date, assign: dict, post: str) ->
     y += 11
     for s in core.SHIFTS:
         pdf.box(_right(0, SHIFT_W), y, SHIFT_W, 12, light)
-        pdf.text_he(_right(0, SHIFT_W), y + 1.3, SHIFT_W, 5, core.SHIFT_HE[s], 10, dark, bold=True)
+        pdf.text_he(_right(0, SHIFT_W), y + 1.3, SHIFT_W, 5, core.SHIFT_HE[s], 10, bold=True)
         pdf.text_he(_right(0, SHIFT_W), y + 6.4, SHIFT_W, 4, core.SHIFT_HOURS[s], 8, MUTED)
         for i, d in enumerate(core.DAYS):
             x = _right(SHIFT_W + i * DAY_W, DAY_W)
@@ -111,15 +112,15 @@ def build_pdf(week: dt.date, assign: dict, draft: bool = False) -> bytes:
     pdf = _Page()
     title = f"סידור משמרות · {week:%d.%m} עד {week + dt.timedelta(days=6):%d.%m.%Y}"
     pdf.set_title(title)
-    pdf.set_fill_color(*TEAL)
+    pdf.set_fill_color(*BRAND)
     pdf.rect(MARGIN, 9, WIDTH, 14, style="F")
     pdf.text_he(MARGIN + 90, 9, WIDTH - 94, 14, title, 16, WHITE, bold=True, align="R")
     if draft:
         pdf.set_fill_color(*AMBER)
         pdf.rect(MARGIN + 4, 12, 58, 8, style="F")
-        pdf.text_he(MARGIN + 4, 12, 58, 8, "טיוטה · עוד לא פורסם", 10, NAVY, bold=True)
+        pdf.text_he(MARGIN + 4, 12, 58, 8, "טיוטה · עוד לא פורסם", 10, INK, bold=True)
     else:
-        pdf.text_he(MARGIN + 4, 9, 80, 14, "ShiftPlanner", 11, WHITE, align="L")
+        pdf.text_he(MARGIN + 4, 9, 80, 14, "SHIFT PLANNER", 11, WHITE, align="L")
     y = 28.0
     for post in core.POSTS:
         y = _post_table(pdf, y, week, assign, post) + 5

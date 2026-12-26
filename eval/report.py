@@ -80,7 +80,7 @@ def chart(results: dict[str, dict[str, list[dict]]]) -> None:
             k, n = sum(r["correct"] for r in rows), len(rows)
             lo, hi = scoring.wilson(k, n)
             y = i + (0.15 if j else -0.15)
-            color = ("tab:blue", "tab:orange")[j]
+            color = ("#09436D", "#0ACCFF")[j]
             ax.plot([lo, hi], [y, y], color=color, lw=3, label=title if i == 0 else None)
             ax.plot(k / n, y, "o", color=color)
             ax.text(1.02, y, f"{k}/{n}", va="center", fontsize=9)

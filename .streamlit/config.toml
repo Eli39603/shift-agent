@@ -1,10 +1,18 @@
 [theme]
 base = "light"
-primaryColor = "#13294B"
-backgroundColor = "#F8FBF9"
-secondaryBackgroundColor = "#EEF4F0"
-textColor = "#1B2733"
-font = "sans serif"
+primaryColor = "#09436D"
+backgroundColor = "#F5F5F5"
+secondaryBackgroundColor = "#FEFEFE"
+textColor = "#0D222D"
+borderColor = "#DEE3E6"
+baseRadius = "10px"
+buttonRadius = "10px"
+showWidgetBorder = true
+font = "Rubik:https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700&display=swap"
+
+[theme.sidebar]
+backgroundColor = "#FEFEFE"
+secondaryBackgroundColor = "#F5F5F5"
 
 [client]
 toolbarMode = "minimal"

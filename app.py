@@ -18,7 +18,7 @@ import core
 import storage
 from ui import employee, manager, style
 
-st.set_page_config(page_title="סידור משמרות", page_icon="🛡️", layout="wide")
+st.set_page_config(page_title="סידור משמרות", page_icon=style.ICON, layout="wide")
 style.inject()
 
 MANAGER_PIN = os.getenv("MANAGER_PIN", "0000")
@@ -31,27 +31,27 @@ def logout_button() -> None:
 
 
 def login() -> None:
-    st.markdown('<div class="login-brand"><b>ShiftPlanner</b><small>סידור עבודה · חברת האבטחה</small></div>',
-                unsafe_allow_html=True)
-    as_employee, as_manager = st.tabs(["כניסת עובד", "כניסת מנהל משמרות"])
-    with as_employee, st.form("employee_login"):
-        staff = core.employees()
-        who = st.selectbox("שם", staff, format_func=lambda e: e["name"], index=None, placeholder="בחרו את שמכם")
-        pin = st.text_input("קוד כניסה", type="password", max_chars=4)
-        if st.form_submit_button("כניסה", type="primary", use_container_width=True):
-            if who and core.check_pin(who["employee_id"], pin):
-                st.session_state.user = {"role": "employee", "employee_id": who["employee_id"]}
-                st.rerun()
-            st.error("שם או קוד לא נכונים")
-    with as_manager, st.form("manager_login"):
-        pin = st.text_input("קוד מנהל", type="password")
-        if st.form_submit_button("כניסה", type="primary", use_container_width=True):
-            if pin == MANAGER_PIN:
-                st.session_state.user = {"role": "manager"}
-                st.rerun()
-            st.error("קוד לא נכון")
-    st.caption("גרסת הדגמה עם נתונים סינתטיים. קודים: מנהל 0000; עובדים 1111 (דנה), 1222 (יוסי לוי) "
-               "וכך הלאה עד 1999 (תומר).")
+    with st.container(key="login"):
+        style.brand()
+        as_employee, as_manager = st.tabs(["כניסת עובד", "כניסת מנהל משמרות"])
+        with as_employee, st.form("employee_login"):
+            staff = core.employees()
+            who = st.selectbox("שם", staff, format_func=lambda e: e["name"], index=None, placeholder="בחרו את שמכם")
+            pin = st.text_input("קוד כניסה", type="password", max_chars=4)
+            if st.form_submit_button("כניסה", type="primary", use_container_width=True):
+                if who and core.check_pin(who["employee_id"], pin):
+                    st.session_state.user = {"role": "employee", "employee_id": who["employee_id"]}
+                    st.rerun()
+                st.error("שם או קוד לא נכונים")
+        with as_manager, st.form("manager_login"):
+            pin = st.text_input("קוד מנהל", type="password")
+            if st.form_submit_button("כניסה", type="primary", use_container_width=True):
+                if pin == MANAGER_PIN:
+                    st.session_state.user = {"role": "manager"}
+                    st.rerun()
+                st.error("קוד לא נכון")
+        st.caption("גרסת הדגמה עם נתונים סינתטיים. קודים: מנהל 0000; עובדים 1111 (דנה), 1222 (יוסי לוי) "
+                   "וכך הלאה עד 1999 (תומר).")
 
 
 user = st.session_state.get("user")

@@ -198,7 +198,7 @@ same week run one after the other, and a draft built on an older version is refu
 | `docs/` | Landing page (GitHub Pages), report PDF, demo videos, manager guide, availability rules, glossary |
 | `report/` | Source of the report (`report.html`, printed to `docs/report.pdf`) |
 | `scripts/` | `record_demo.py`: records the two demo videos (full and 2 minutes) against a local CSV copy of the app |
-| `tests/` | 304 tests: rules and solver, dates, requests in the chat, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
+| `tests/` | 310 tests: rules and solver, dates, requests in the chat, tools, storage (fake Supabase, and a real PostgreSQL in CI), every page, agent loop with a fake model, scorer |
 | `eval/` | Question sets, scorer, runner, report and every run's raw results |
 | `SPEC.md` · `CLAUDE.md` · `PLAN.md` | Requirements, AI-assistant instructions, the plan and what was done |
 
