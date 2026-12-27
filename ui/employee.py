@@ -8,7 +8,7 @@ import datetime as dt
 import streamlit as st
 
 import core
-from ui.style import board_html, page_header, table, week_label
+from ui.style import board_html, brand, hero, my_shifts_html, table, week_label
 
 SHIFT_OPTIONS = list(core.SHIFTS)
 MENU, XS, CHANGE, SCHEDULE, HISTORY = "menu", "xs", "change", "schedule", "history"
@@ -54,7 +54,7 @@ def _x_sheet(emp: dict, week: dt.date) -> None:
     if st.button("הגשה", type="primary", icon=":material/send:", disabled=over, use_container_width=True):
         r = core.save_x_marks(week, eid, marks)
         if r.get("saved"):
-            st.toast("הוגש. מנהל המשמרות רואה את ה-X'ים שלך.", icon="✅")
+            st.toast("הוגש. מנהל המשמרות רואה את ה-X'ים שלך.", icon=":material/check_circle:")
             st.rerun()
         st.error(r.get("error", "ההגשה לא עברה. נסו שוב."))
 
@@ -83,8 +83,8 @@ def _my_schedule(emp: dict, shown: dt.date | None) -> None:
     mine = _my_cells(shown, eid)
     st.markdown(f'<div class="section">לוח משמרות · {week_label(shown)}</div>', unsafe_allow_html=True)
     if mine:
-        st.markdown("**המשמרות שלך:** " + " · ".join(
-            f"{core.DAY_HE[d]} {core.SHIFT_HE[s]} ({core.POST_HE[p]})" for d, s, p in mine))
+        st.markdown("**המשמרות שלך**")
+        st.markdown(my_shifts_html(shown, mine), unsafe_allow_html=True)
     else:
         st.caption("אין לך משמרות בשבוע הזה.")
     st.markdown(board_html(shown, core.published(shown), me=eid), unsafe_allow_html=True)
@@ -109,10 +109,10 @@ def _change_request(emp: dict, week: dt.date | None) -> None:
         cell = st.selectbox("איזו משמרת", open_cells, format_func=label, key=f"rq_cell_{week}")
         reason = st.text_input("סיבה (לא חובה)", max_chars=200, key=f"rq_reason_{week}",
                                placeholder="למשל: תור לרופא")
-        if st.button("שליחת בקשה למנהל", icon=":material/outgoing_mail:", use_container_width=True):
+        if st.button("שליחת בקשה למנהל", icon=":material/outgoing_mail:", type="primary", use_container_width=True):
             r = core.request_change(week, eid, cell, reason)
             if r.get("saved"):
-                st.toast("הבקשה נשלחה למנהל המשמרות. התשובה תופיע כאן.", icon="📨")
+                st.toast("הבקשה נשלחה למנהל המשמרות. התשובה תופיע כאן.", icon=":material/outgoing_mail:")
                 st.rerun()
             st.error(r["error"])
     st.caption(f"אפשר לבקש שינוי עד יומיים לפני המשמרת (כרגע: משמרות מ{core.lock_text()} והלאה). "
@@ -158,11 +158,12 @@ def _alerts(eid: int) -> None:
     if news != st.session_state.setdefault("news_noticed", news):    # published while the app is open
         st.session_state.news_noticed = news
         if news and not new:              # an approved request already says that the schedule changed
-            st.session_state.toasts = [(_news_text(news), "📅")]
+            st.session_state.toasts = [(_news_text(news), ":material/calendar_month:")]
             st.rerun(scope="app")
     if new:
         shown.update(r["request_id"] for r in new)
-        st.session_state.toasts = [(_answer_text(r), "✅" if r["status"] == core.APPROVED else "❌") for r in new]
+        icons = {core.APPROVED: ":material/check_circle:", core.REJECTED: ":material/cancel:"}
+        st.session_state.toasts = [(_answer_text(r), icons[r["status"]]) for r in new]
         st.rerun(scope="app")
     for r in answers:
         c1, c2 = st.columns([5, 1], vertical_alignment="center")
@@ -194,8 +195,8 @@ def _history(emp: dict) -> None:
     week = st.selectbox("שבוע", weeks, format_func=week_label, key="emp_hist_week")
     mine = worked[week]
     if mine:
-        st.markdown(f"**המשמרות שלך ({len(mine)}):** " + " · ".join(
-            f"{core.DAY_HE[d]} {core.SHIFT_HE[s]} ({core.POST_HE[p]})" for d, s, p in mine))
+        st.markdown(f"**המשמרות שלך ({len(mine)})**")
+        st.markdown(my_shifts_html(week, mine), unsafe_allow_html=True)
     else:
         st.caption("לא עבדת בשבוע הזה.")
     st.markdown(board_html(week, core.published(week), me=eid), unsafe_allow_html=True)
@@ -210,7 +211,7 @@ def _menu(emp: dict, next_week: dt.date, shown: dt.date | None) -> None:
     eid = emp["employee_id"]
     news = _news(eid)
     if news and news != st.session_state.get("news_opened"):
-        st.success(_news_text(news), icon="📅")
+        st.success(_news_text(news), icon=":material/calendar_month:")
         st.button("לצפייה בסידור", type="primary", on_click=_go, args=(SCHEDULE,), use_container_width=True,
                   key="open_news")
     if core.published(next_week):
@@ -230,20 +231,34 @@ def _menu(emp: dict, next_week: dt.date, shown: dt.date | None) -> None:
              (SCHEDULE, "לוח משמרות", ":material/calendar_month:", schedule_hint),
              (HISTORY, "היסטוריה", ":material/history:", "השבועות הקודמים")]
     for page, label, icon, hint in items:
-        with st.container(border=True):
+        with st.container(key=f"card_{page}"):
             st.button(label, icon=icon, on_click=_go, args=(page,), use_container_width=True, key=f"menu_{page}")
             st.caption(hint)
 
 
-def _back(key: str, primary: bool = False) -> None:
+def _back(key: str, wide: bool = False) -> None:
     """Back to the menu: at the top of every page, and a wide one at the bottom (on a phone the
     top one is out of sight after scrolling)."""
     st.button("חזרה לתפריט", icon=":material/arrow_forward:", on_click=_go, args=(MENU,), key=key,
-              type="primary" if primary else "secondary", use_container_width=primary)
+              use_container_width=wide)
+
+
+def _next_shift_text(eid: int) -> str:
+    """The employee's nearest shift that has not started yet, in a published week."""
+    now = core.current_time()
+    for week in core.published_weeks():
+        for d, s, p in _my_cells(week, eid):
+            if core.shift_start(week, d, s) > now:
+                return (f"המשמרת הבאה שלך: יום {core.DAY_HE[d]} {core.day_date(week, d):%d.%m}, {core.SHIFT_HE[s]} "
+                        f"({core.SHIFT_HOURS[s]}), {core.POST_HE[p]}.")
+    return "אין לך משמרת קרובה בסידור שפורסם."
 
 
 def run(emp: dict, logout, today: dt.date | None = None) -> None:
-    page_header(f"שלום {emp['name'].split()[0]}", "סידור עבודה · חברת האבטחה")
+    if st.session_state.get("emp_page", MENU) == MENU:
+        brand(small=True)
+        with st.container(key="hero"):
+            hero(f"שלום {emp['name'].split()[0]}", _next_shift_text(emp["employee_id"]))
     _alerts(emp["employee_id"])
     next_week = core.parse_week("next")
     shown = _schedule_week(today or core.current_time().date())
@@ -263,4 +278,4 @@ def run(emp: dict, logout, today: dt.date | None = None) -> None:
     elif page == HISTORY:
         _history(emp)
     st.divider()
-    _back("back_bottom", primary=True)
+    _back("back_bottom", wide=True)

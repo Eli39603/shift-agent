@@ -112,6 +112,17 @@ def test_manager_builds_and_publishes_with_the_buttons():
     assert any("הסידור פורסם" in m.value for m in at.markdown)
 
 
+def test_publishing_is_asked_once_and_can_be_cancelled():
+    """The question stands under the banner's button, and not in the chat as well."""
+    at = run_app(user={"role": "manager"})
+    for label in ("בניית סידור", "פרסום הסידור"):
+        next(b for b in at.button if b.label == label).click().run()
+    assert sum(b.label == "✅ אשר" for b in at.button) == 1
+    next(b for b in at.button if b.label == "❌ בטל").click().run()
+    assert not at.exception and at.session_state["pending"] is None
+    assert not core.published(core.parse_week("next"))
+
+
 @pytest.mark.parametrize("week, replaces", [("2026-12-13", True), ("next", False)])
 def test_publishing_says_whether_a_schedule_is_replaced(week, replaces):
     draft_id = tools.solve_schedule(week=week)["draft_id"]
